@@ -3,38 +3,9 @@ import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { describe, expect, it } from 'vitest';
 
-import { detectTransportMode, parseFile, parseGPX, parseKML } from './parsers.js';
+import { parseFile, parseGPX, parseKML } from './parsers.js';
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '../fixtures');
-
-// ---------------------------------------------------------------------------
-// detectTransportMode (filename fallback)
-// ---------------------------------------------------------------------------
-
-describe('detectTransportMode', () => {
-    it('detects flight from filename', () => {
-        expect(detectTransportMode('flight-SYD-NRT.kml')).toBe('flight');
-        expect(detectTransportMode('fly-london.gpx')).toBe('flight');
-    });
-
-    it('detects flight from FlightAware-prefixed filename', () => {
-        expect(detectTransportMode('FlightAware_QFA468_YMML_YSSY_20250912.kml')).toBe('flight');
-        expect(detectTransportMode('1. FlightAware_HAL158_PHNL_PHKO_20250919.kml')).toBe('flight');
-    });
-
-    it('detects walk from filename', () => {
-        expect(detectTransportMode('morning-walk.gpx')).toBe('walk');
-        expect(detectTransportMode('fuji-hike.gpx')).toBe('walk');
-    });
-
-    it('detects boat from filename', () => {
-        expect(detectTransportMode('ferry-crossing.gpx')).toBe('boat');
-    });
-
-    it('defaults to drive', () => {
-        expect(detectTransportMode('day1-morning.gpx')).toBe('drive');
-    });
-});
 
 // ---------------------------------------------------------------------------
 // parseGPX — track with OsmAnd metadata, timestamps, and elevation
@@ -51,9 +22,9 @@ describe('parseGPX — track with metadata', () => {
         expect(tracks[0].name).toBe('Morning Drive');
     });
 
-    it('reads transport mode from <osmand:activity> metadata', () => {
-        // metadata says "driving", not inferred from filename
-        expect(tracks[0].transportMode).toBe('drive');
+    it('reads transport mode verbatim from <osmand:activity> metadata', () => {
+        // fixture says "driving" — passed through unmapped, unchanged
+        expect(tracks[0].transportMode).toBe('driving');
     });
 
     it('returns three points', () => {
@@ -101,8 +72,8 @@ describe('parseGPX — track with metadata', () => {
 describe('parseGPX — activity in <trk><extensions>', () => {
     const { tracks } = parseGPX(join(FIXTURES, 'sample-trk-activity.gpx'));
 
-    it('reads transport mode from <osmand:activity> inside <trk><extensions>', () => {
-        expect(tracks[0].transportMode).toBe('walk');
+    it('reads transport mode verbatim from <osmand:activity> inside <trk><extensions>', () => {
+        expect(tracks[0].transportMode).toBe('walking');
     });
 
     it('reads track name', () => {
@@ -117,8 +88,8 @@ describe('parseGPX — activity in <trk><extensions>', () => {
 describe('parseGPX — no elevation, walking activity', () => {
     const { tracks } = parseGPX(join(FIXTURES, 'sample-no-elevation.gpx'));
 
-    it('reads transport mode from metadata (walking → walk)', () => {
-        expect(tracks[0].transportMode).toBe('walk');
+    it('reads transport mode verbatim from metadata', () => {
+        expect(tracks[0].transportMode).toBe('walking');
     });
 
     it('omits elevation when the <ele> element is absent', () => {
@@ -158,10 +129,10 @@ describe('parseGPX — waypoints only', () => {
 });
 
 // ---------------------------------------------------------------------------
-// parseKML — flight track (transport mode from filename)
+// parseKML — plain LineString track
 // ---------------------------------------------------------------------------
 
-describe('parseKML — flight track', () => {
+describe('parseKML — plain LineString track', () => {
     const { tracks, waypoints } = parseKML(join(FIXTURES, 'flight-SYD-NRT.kml'));
 
     it('returns one track', () => {
@@ -178,8 +149,8 @@ describe('parseKML — flight track', () => {
         expect(tracks[0].points[0].lat).toBeCloseTo(-33.9461, 4);
     });
 
-    it('detects flight from filename (KML has no activity metadata)', () => {
-        expect(tracks[0].transportMode).toBe('flight');
+    it('omits transportMode — KML carries no activity, and the filename is not consulted', () => {
+        expect(tracks[0]).not.toHaveProperty('transportMode');
     });
 
     it('has no timestamps for plain KML LineString', () => {
@@ -192,18 +163,22 @@ describe('parseKML — flight track', () => {
 });
 
 // ---------------------------------------------------------------------------
-// parseKML — FlightAware gx:Track (document-name detection)
+// parseKML — FlightAware gx:Track
+//
+// gx:Track parsing (timestamps, coordinates) is still supported. What is gone
+// is any special meaning attached to the file: neither the "FlightAware"
+// filename nor the "FlightAware ✈ …" document name confers a transport mode.
 // ---------------------------------------------------------------------------
 
-describe('parseKML — FlightAware gx:Track with filename containing "FlightAware"', () => {
+describe('parseKML — FlightAware gx:Track', () => {
     const { tracks } = parseKML(join(FIXTURES, 'FlightAware_QFA468_YMML_YSSY_20250912.kml'));
 
     it('returns one track', () => {
         expect(tracks).toHaveLength(1);
     });
 
-    it('detects flight transport mode from filename', () => {
-        expect(tracks[0].transportMode).toBe('flight');
+    it('omits transportMode — a "FlightAware" filename confers nothing', () => {
+        expect(tracks[0]).not.toHaveProperty('transportMode');
     });
 
     it('reads track name from Placemark', () => {
@@ -219,35 +194,23 @@ describe('parseKML — FlightAware gx:Track with filename containing "FlightAwar
     });
 });
 
-describe('parseKML — FlightAware with renamed file (no "flight" in filename)', () => {
+describe('parseKML — FlightAware document name', () => {
     const { tracks } = parseKML(join(FIXTURES, 'renamed-flight.kml'));
 
-    it('detects flight transport mode from KML document name', () => {
-        expect(tracks[0].transportMode).toBe('flight');
+    it('omits transportMode — a "FlightAware" <Document><name> confers nothing', () => {
+        expect(tracks[0]).not.toHaveProperty('transportMode');
     });
 });
 
 // ---------------------------------------------------------------------------
-// parseKML — flights/ subfolder priority over document-name detection
-//
-// Per docs/preprocessing.md:99-104, the documented precedence order is:
-//   1. flights/-prefixed subfolder
-//   2. (GPX-only) OsmAnd activity extension
-//   3. KML <Document><name> starting with "FlightAware"
-//   4. Filename keywords
-//
-// The KML path needs an explicit conflict test: a file inside flights/ whose
-// document name does NOT start with "FlightAware" must still resolve to
-// `flight` mode. Without this, a regression that swapped the order (checked
-// document name before subfolder) would silently route the file through
-// filename-keyword detection.
+// parseKML — flights/ subfolder is an ordinary folder
 // ---------------------------------------------------------------------------
 
-describe('parseKML — flights/ subfolder beats non-FlightAware document name', () => {
+describe('parseKML — flights/ subfolder', () => {
     const { tracks } = parseKML(join(FIXTURES, 'flights', 'cruise-chartered.kml'));
 
-    it('resolves to flight mode despite a non-FlightAware document name', () => {
-        expect(tracks[0].transportMode).toBe('flight');
+    it('omits transportMode — the folder name confers nothing', () => {
+        expect(tracks[0]).not.toHaveProperty('transportMode');
     });
 });
 
@@ -288,28 +251,28 @@ describe('parseGPX — empty document', () => {
 });
 
 // ---------------------------------------------------------------------------
-// parseGPX — unknown OsmAnd activity string
+// parseGPX — activity case is preserved
 // ---------------------------------------------------------------------------
 
-describe('parseGPX — unknown OsmAnd activity string', () => {
+describe('parseGPX — mixed-case activity string', () => {
     const { tracks } = parseGPX(join(FIXTURES, 'sample-unknown-activity.gpx'));
 
-    it('uses the lowercased activity string as transportMode when not in ACTIVITY_MAP', () => {
-        // "Snorkeling" is not in ACTIVITY_MAP → returned lowercased as-is
-        expect(tracks[0].transportMode).toBe('snorkeling');
+    it('preserves the activity string exactly, including case', () => {
+        // fixture says "Snorkeling" — not lowercased, not mapped
+        expect(tracks[0].transportMode).toBe('Snorkeling');
     });
 });
 
 // ---------------------------------------------------------------------------
-// parseGPX — flights/ subfolder overrides all transport mode detection
+// parseGPX — flights/ subfolder is an ordinary folder
 // ---------------------------------------------------------------------------
 
-describe('parseGPX — flights/ subfolder forces flight mode', () => {
-    // Fixture metadata says "driving" — subfolder wins
+describe('parseGPX — flights/ subfolder', () => {
+    // Fixture metadata says "driving"; the folder name must not override it
     const { tracks } = parseGPX(join(FIXTURES, 'flights', 'sample.gpx'));
 
-    it('detects flight mode from path component regardless of activity metadata', () => {
-        expect(tracks[0].transportMode).toBe('flight');
+    it('uses the activity metadata, unaffected by the folder name', () => {
+        expect(tracks[0].transportMode).toBe('driving');
     });
 });
 
