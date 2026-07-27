@@ -403,7 +403,7 @@ describe('buildGeoJSON -- excludeFromAutoBounds', () => {
         return {
             name,
             sourceFile: 'test.gpx',
-            transportMode: 'flight',
+            transportMode: 'aviation',
             day,
             group: 'flights-2025',
             hidden: true,
@@ -417,7 +417,7 @@ describe('buildGeoJSON -- excludeFromAutoBounds', () => {
 
     it('propagates excludeFromAutoBounds: true to feature properties', () => {
         const result = buildGeoJSON({
-            tracks: [makeGroupedTrack('flight-2024-01-01-qf1', 'QF1', true)],
+            tracks: [makeGroupedTrack('2024-01-01', 'QF1', true)],
             waypoints: [],
             tripName: 'Test',
         });
@@ -427,7 +427,7 @@ describe('buildGeoJSON -- excludeFromAutoBounds', () => {
 
     it('omits excludeFromAutoBounds from feature properties when false', () => {
         const result = buildGeoJSON({
-            tracks: [makeGroupedTrack('flight-2024-01-01-qf2', 'QF2', false)],
+            tracks: [makeGroupedTrack('2024-01-02', 'QF2', false)],
             waypoints: [],
             tripName: 'Test',
         });
