@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { TrackFeature, TripData } from '../contract/types';
-import { COLOUR_ATTRIBUTE_REGISTRY } from '../styling/ColorRamps';
+import { assignTransportModeColours, COLOUR_ATTRIBUTE_REGISTRY } from '../styling/ColorRamps';
 import { AttributeLegend } from './AttributeLegend';
 import type { UIContext } from './UIContext';
 
@@ -10,6 +10,7 @@ import type { UIContext } from './UIContext';
 // ---------------------------------------------------------------------------
 
 const SELECT_SEL = '.np-attr-select';
+const MODE_ITEM_SEL = '.np-mode-item';
 const CANVAS_SEL = '.np-colour-bar canvas';
 const RANGE_LABEL_SEL = '.np-range-label';
 const DAY = '2024-03-15';
@@ -30,7 +31,7 @@ function makeTrack(name: string, elevations: number[], visible = true): TrackFea
             name,
             day: DAY,
             hidden: !visible,
-            transportMode: 'drive',
+            transportMode: 'Driving',
             elevations,
         },
     };
@@ -49,9 +50,15 @@ interface MockSpies {
 }
 
 /** Create a minimal UIContext mock, returning the context and spy references. */
-function mockCtx(trips: TripData[] = [], visibleIds = new Set<string>()): { ctx: UIContext; spies: MockSpies } {
+function mockCtx(
+    trips: TripData[] = [],
+    visibleIds = new Set<string>(),
+    opts: { modes?: string[]; hasUnmodedTracks?: boolean } = {},
+): { ctx: UIContext; spies: MockSpies } {
     const setColourAttribute = vi.fn();
     const updateRanges = vi.fn();
+    const transportModeColours = assignTransportModeColours(opts.modes ?? []);
+    const hasUnmodedTracks = opts.hasUnmodedTracks ?? false;
     return {
         ctx: {
             // `once` is needed by the profiled action handlers (measureToFirstFrame
@@ -68,6 +75,12 @@ function mockCtx(trips: TripData[] = [], visibleIds = new Set<string>()): { ctx:
                 },
                 get maxDayIndex() {
                     return 0;
+                },
+                get transportModeColours() {
+                    return transportModeColours;
+                },
+                get hasUnmodedTracks() {
+                    return hasUnmodedTracks;
                 },
                 get visibleSegmentCount() {
                     return 0;
@@ -141,6 +154,39 @@ describe('AttributeLegend', () => {
         const modeList = c.querySelector('.np-mode-list') as HTMLElement;
         expect(canvas.style.display).toBe('none');
         expect(modeList.style.display).toBe('block');
+    });
+
+    it('lists one entry per mode in the data, labelled with the verbatim string', () => {
+        const c = setup();
+        const { ctx } = mockCtx([], new Set(), { modes: ['Snorkel', 'walking'] });
+        new AttributeLegend(c, ctx);
+        const legend = c.querySelector(SELECT_SEL) as HTMLSelectElement;
+        legend.value = 'transportMode';
+        legend.dispatchEvent(new Event('change'));
+        const labels = Array.from(c.querySelectorAll(MODE_ITEM_SEL), i => i.textContent);
+        expect(labels).toEqual(['Snorkel', 'walking']);
+    });
+
+    it('appends an "Other" entry only when some track declares no mode', () => {
+        const c = setup();
+        const { ctx } = mockCtx([], new Set(), { modes: ['Snorkel'], hasUnmodedTracks: true });
+        new AttributeLegend(c, ctx);
+        const select = c.querySelector(SELECT_SEL) as HTMLSelectElement;
+        select.value = 'transportMode';
+        select.dispatchEvent(new Event('change'));
+        const labels = Array.from(c.querySelectorAll(MODE_ITEM_SEL), i => i.textContent);
+        expect(labels).toEqual(['Snorkel', 'Other']);
+    });
+
+    it('renders mode names as text, never as markup', () => {
+        const c = setup();
+        const { ctx } = mockCtx([], new Set(), { modes: ['<img src=x>'] });
+        new AttributeLegend(c, ctx);
+        const select = c.querySelector(SELECT_SEL) as HTMLSelectElement;
+        select.value = 'transportMode';
+        select.dispatchEvent(new Event('change'));
+        expect(c.querySelector(`${MODE_ITEM_SEL} img`)).toBeNull();
+        expect(c.querySelector(MODE_ITEM_SEL)?.textContent).toBe('<img src=x>');
     });
 
     it('calls setColourAttribute on dropdown change', () => {

@@ -6,8 +6,8 @@ import {
     COLOUR_ATTRIBUTE_REGISTRY,
     type ColourAttribute,
     getColourStops,
-    TRANSPORT_MODE_FALLBACK_INFO,
-    TRANSPORT_MODES,
+    TRANSPORT_MODE_NONE_COLOUR,
+    TRANSPORT_MODE_NONE_LABEL,
 } from '../styling/ColorRamps';
 import { BasePanel } from './BasePanel';
 import type { UIContext } from './UIContext';
@@ -144,19 +144,30 @@ export class AttributeLegend extends BasePanel {
         ctx.fillRect(0, 0, w, h);
     }
 
-    /** Render a list of transport mode colour swatches. */
+    /**
+     * Render one labelled colour swatch per transport mode present in the data,
+     * plus an entry for tracks whose source declared no mode. Mode names are
+     * verbatim source strings, so they are set as text, never as markup.
+     */
     private _renderModeList(): void {
         this._modeList.innerHTML = '';
-        const allModes = [...Object.entries(TRANSPORT_MODES), ['other', TRANSPORT_MODE_FALLBACK_INFO]] as [
-            string,
-            (typeof TRANSPORT_MODES)[string],
-        ][];
-        for (const [, info] of allModes) {
+        const entries: [string, string][] = [...this._ctx.layers.transportModeColours];
+        if (this._ctx.layers.hasUnmodedTracks) {
+            entries.push([TRANSPORT_MODE_NONE_LABEL, TRANSPORT_MODE_NONE_COLOUR]);
+        }
+        for (const [label, colour] of entries) {
             const item = document.createElement('div');
             item.className = 'np-mode-item';
-            item.innerHTML =
-                `<span class="np-track-row__swatch" style="background:${info.colour}"></span>` +
-                `<span>${info.emoji} ${info.label}</span>`;
+
+            const swatch = document.createElement('span');
+            swatch.className = 'np-track-row__swatch';
+            swatch.style.background = colour;
+            item.appendChild(swatch);
+
+            const text = document.createElement('span');
+            text.textContent = label;
+            item.appendChild(text);
+
             this._modeList.appendChild(item);
         }
     }

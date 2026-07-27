@@ -3,7 +3,12 @@ import type { ExpressionSpecification, FilterSpecification, Map as MaplibreMap }
 
 import type { AttributeRange, AttributeRanges, POIFeature, TrackFeature, TripData } from '../contract/types';
 import { profile, PROFILING_ON } from '../profiling';
-import { buildColourExpression, type ColourAttribute, type MaplibreExpression } from '../styling/ColorRamps';
+import {
+    assignTransportModeColours,
+    buildColourExpression,
+    type ColourAttribute,
+    type MaplibreExpression,
+} from '../styling/ColorRamps';
 import { deriveTrackId } from './DataLoader';
 
 // Re-export for consumers that imported from LayerManager previously.
@@ -14,7 +19,8 @@ interface SegmentProperties {
     trackId: string;
     day: string;
     dayIndex: number;
-    transportMode: string;
+    /** Verbatim mode string, or null when the source file declared none. */
+    transportMode: string | null;
     elevValue: number | null;
     speedValue: number | null;
     sunValue: number | null;
@@ -33,8 +39,8 @@ const POI_LAYER = 'np-pois-layer';
 const POI_LABEL_SOURCE = 'np-pois-labels-src';
 const POI_LABEL_LAYER = 'np-pois-labels';
 
-// Re-export transport mode colours for consumers that imported from here.
-export { TRANSPORT_MODE_COLOURS, TRANSPORT_MODE_FALLBACK } from '../styling/ColorRamps';
+// Re-export transport mode styling for consumers that imported from here.
+export { assignTransportModeColours, TRANSPORT_MODE_NONE_COLOUR, TRANSPORT_MODE_PALETTE } from '../styling/ColorRamps';
 
 // ---------------------------------------------------------------------------
 // Internal helpers
@@ -144,6 +150,12 @@ export interface SegmentBuildResult {
     /** Highest dayIndex value across all tracks. Used for colour interpolation. */
     maxDayIndex: number;
     /**
+     * Every distinct transport mode across all tracks, sorted. Derived from all
+     * tracks rather than the visible ones so that a mode's colour never changes
+     * as tracks are toggled.
+     */
+    transportModes: string[];
+    /**
      * Number of rendered segments contributed by each track, keyed by derived
      * trackId. Antimeridian-crossing segments count as the two sub-segments they
      * become. Summed over a visible set this is the count the backend must paint
@@ -165,6 +177,9 @@ export function buildSegmentFeatures(tracks: TrackFeature[]): SegmentBuildResult
     const days = [...new Set(tracks.map(t => t.properties.day))].sort();
     const dayIndexMap = new Map(days.map((d, i) => [d, i]));
     const maxDayIndex = Math.max(0, days.length - 1);
+    const transportModes = [
+        ...new Set(tracks.map(t => t.properties.transportMode).filter((m): m is string => m != null)),
+    ].sort();
 
     const features: Feature<LineString, SegmentProperties>[] = [];
     // Profiling-only; gated so the whole counting structure DCEs from prod.
@@ -184,7 +199,7 @@ export function buildSegmentFeatures(tracks: TrackFeature[]): SegmentBuildResult
                 trackId,
                 day,
                 dayIndex,
-                transportMode: transportMode ?? 'drive',
+                transportMode: transportMode ?? null,
                 elevValue: avgNullable(elevations?.[i], elevations?.[i + 1]),
                 speedValue: avgNullable(speeds?.[i], speeds?.[i + 1]),
                 sunValue: avgCircular360(sunAngles?.[i], sunAngles?.[i + 1]),
@@ -222,7 +237,12 @@ export function buildSegmentFeatures(tracks: TrackFeature[]): SegmentBuildResult
         }
     }
 
-    return { featureCollection: { type: 'FeatureCollection', features }, maxDayIndex, segmentsByTrack };
+    return {
+        featureCollection: { type: 'FeatureCollection', features },
+        maxDayIndex,
+        transportModes,
+        segmentsByTrack,
+    };
 }
 
 // ---------------------------------------------------------------------------
@@ -257,6 +277,8 @@ export class LayerManager {
     private _colourAttribute: ColourAttribute = 'day';
     private _ranges: AttributeRanges = {};
     private _maxDayIndex = 0;
+    private _transportModeColours: Map<string, string> = new Map();
+    private _hasUnmodedTracks = false;
     /**
      * Per-track rendered-segment counts, populated during addLayers.
      * Profiling-only: stays undefined in the prod build (gated + DCE'd).
@@ -305,8 +327,10 @@ export class LayerManager {
             },
             () => ({ segments: built?.featureCollection.features.length ?? 0 }),
         );
-        const { featureCollection, maxDayIndex, segmentsByTrack } = built!;
+        const { featureCollection, maxDayIndex, transportModes, segmentsByTrack } = built!;
         this._maxDayIndex = maxDayIndex;
+        this._transportModeColours = assignTransportModeColours(transportModes);
+        this._hasUnmodedTracks = tracks.some(t => t.properties.transportMode == null);
         this._segmentsByTrack = segmentsByTrack;
 
         // Load-time phase 2 — hand the geojson to MapLibre (ingest/tessellation
@@ -326,6 +350,7 @@ export class LayerManager {
                         'day',
                         this._ranges,
                         this._maxDayIndex,
+                        this._transportModeColours,
                     ) as ExpressionSpecification,
                     'line-width': 3,
                     'line-opacity': 0.8,
@@ -428,7 +453,7 @@ export class LayerManager {
         this._map.setPaintProperty(
             TRACK_LAYER,
             'line-color',
-            buildColourExpression(attribute, this._ranges, this._maxDayIndex),
+            buildColourExpression(attribute, this._ranges, this._maxDayIndex, this._transportModeColours),
         );
     }
 
@@ -450,7 +475,7 @@ export class LayerManager {
         this._map.setPaintProperty(
             TRACK_LAYER,
             'line-color',
-            buildColourExpression(this._colourAttribute, this._ranges, this._maxDayIndex),
+            buildColourExpression(this._colourAttribute, this._ranges, this._maxDayIndex, this._transportModeColours),
         );
     }
 
@@ -462,6 +487,23 @@ export class LayerManager {
     /** The highest day index in the loaded data (used for colour scale endpoints). */
     get maxDayIndex(): number {
         return this._maxDayIndex;
+    }
+
+    /**
+     * Colour per transport mode, in the order the legend should list them.
+     * Covers every mode in the loaded data, visible or not, so a mode's colour
+     * is stable across visibility toggles.
+     */
+    get transportModeColours(): ReadonlyMap<string, string> {
+        return this._transportModeColours;
+    }
+
+    /**
+     * True when at least one loaded track declared no transport mode. The legend
+     * uses this to decide whether the "no mode" entry describes anything.
+     */
+    get hasUnmodedTracks(): boolean {
+        return this._hasUnmodedTracks;
     }
 
     /**

@@ -26,11 +26,15 @@ export interface TripStats {
     trackCount: number;
     /** Total number of POI waypoints. */
     waypointCount: number;
-    /** Number of unique calendar days covered (flight-day keys excluded). */
+    /** Number of unique day keys covered. */
     dayCount: number;
-    /** Track count per transport mode, e.g. { drive: 12, walk: 8, flight: 3 }. */
+    /**
+     * Track count per transport mode, keyed by the verbatim mode string, e.g.
+     * { Driving: 12, Walking: 8 }. Tracks that declared no mode count under
+     * "unknown".
+     */
     transportModes: Record<string, number>;
-    /** Earliest and latest date-string day keys (ISO date, flight keys excluded). */
+    /** Earliest and latest day keys. */
     dateRange?: { start: string; end: string };
 }
 
@@ -69,8 +73,13 @@ export interface TrackProperties {
     hidden?: boolean;
     /** When true, this track is excluded from the initial auto-fit bounds even if visible. */
     excludeFromAutoBounds?: boolean;
-    transportMode?: 'walk' | 'drive' | 'flight' | 'boat' | string;
-    /** Subfolder group this track belongs to (e.g. 'flights', 'disasters'), or null for root-level files. */
+    /**
+     * Verbatim activity string from the source file, e.g. "Driving", "Snorkel".
+     * Absent when the source declared none — the library then renders the track
+     * in the neutral "no mode" colour.
+     */
+    transportMode?: string;
+    /** Subfolder group this track belongs to (e.g. 'trip-2025', 'disasters'), or null for root-level files. */
     group?: string | null;
     /** Parallel array: Unix timestamps (ms) per point. */
     times?: number[];

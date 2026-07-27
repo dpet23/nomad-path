@@ -28,43 +28,74 @@ export type MaplibreExpression = ExpressionSpecification | string;
 const expr = (e: unknown): MaplibreExpression => e as MaplibreExpression;
 
 // ---------------------------------------------------------------------------
-// Transport modes — single registry for colour, emoji, and label
+// Transport modes
+//
+// A track's transport mode is whatever string its source file wrote in its
+// activity element — an open set the library cannot know in advance. So there
+// is no registry of modes and no per-mode colour: modes take their colour from
+// an ordered palette, assigned by `assignTransportModeColours`.
 // ---------------------------------------------------------------------------
 
-/** Display properties for a single transport mode. */
-export interface TransportModeInfo {
-    colour: string;
-    emoji: string;
-    label: string;
-}
+/**
+ * Ordered categorical palette for transport modes.
+ *
+ * Slots are handed out in order, so the palette can be extended or truncated
+ * at the end without disturbing what came before. Verified with a
+ * colourblind-separation checker against a light surface: every adjacent pair
+ * clears a CVD deltaE of 8 and a normal-vision deltaE of 15 (OKLab x100).
+ * Four slots sit under 3:1 contrast on white, which is why mode identity is
+ * never carried by colour alone — the attribute legend and every track row
+ * show the mode's name beside its colour.
+ *
+ * One palette serves every basemap for now. Choosing a palette per basemap is
+ * a future change: it replaces this default at the call sites that read it and
+ * needs nothing from the assignment logic.
+ */
+export const TRANSPORT_MODE_PALETTE: readonly string[] = [
+    '#2a78d6', // blue
+    '#eb6834', // orange
+    '#1baf7a', // aqua
+    '#eda100', // yellow
+    '#e87ba4', // magenta
+    '#008300', // green
+    '#4a3aa7', // violet
+    '#e34948', // red
+    '#0f9bbd', // cyan
+    '#96551a', // brown
+    '#9c4dbb', // purple
+    '#7aa32b', // lime
+    '#c2185b', // rose
+    '#b07d00', // amber
+    '#009e8f', // teal
+    '#6f7fe0', // periwinkle
+];
+
+/** Colour for tracks whose source file declared no transport mode. */
+export const TRANSPORT_MODE_NONE_COLOUR = '#B4B2A9';
+
+/** Label shown for tracks whose source file declared no transport mode. */
+export const TRANSPORT_MODE_NONE_LABEL = 'Other';
 
 /**
- * Canonical registry of transport modes.
- * Add new modes here — colour, emoji, and label are all co-located.
+ * Assign a palette colour to each transport mode.
+ *
+ * Modes are sorted, so the assignment depends only on which modes are present
+ * — never on track order, and never on which tracks happen to be visible, so
+ * toggling one track cannot repaint the others. The sort is case-sensitive
+ * because modes are verbatim source strings: "Walking" and "walking" are two
+ * distinct modes and get two distinct colours.
+ *
+ * A trip can hold more modes than the palette has slots, in which case the
+ * palette wraps. Two modes then share a colour, which the legend and the track
+ * rows disambiguate by name.
  */
-export const TRANSPORT_MODES: Record<string, TransportModeInfo> = {
-    drive: { colour: '#E2560F', emoji: '\u{1F697}', label: 'Drive' },
-    walk: { colour: '#1D9E75', emoji: '\u{1F6B6}', label: 'Walk' },
-    publicTransport: { colour: '#7F77DD', emoji: '\u{1F68C}', label: 'Public transport' },
-    boat: { colour: '#378ADD', emoji: '\u{26F5}', label: 'Boat' },
-    flight: { colour: '#D4537E', emoji: '\u{2708}\uFE0F', label: 'Flight' },
-};
-
-/** Fallback display for unrecognised transport modes. */
-export const TRANSPORT_MODE_FALLBACK_INFO: TransportModeInfo = {
-    colour: '#B4B2A9',
-    emoji: '\u{2753}',
-    label: 'Other',
-};
-
-// Derived maps for backwards compatibility and MapLibre expressions.
-/** Colour map derived from TRANSPORT_MODES. */
-export const TRANSPORT_MODE_COLOURS: Record<string, string> = Object.fromEntries(
-    Object.entries(TRANSPORT_MODES).map(([k, v]) => [k, v.colour]),
-);
-
-/** Fallback colour for unrecognised transport modes. */
-export const TRANSPORT_MODE_FALLBACK = TRANSPORT_MODE_FALLBACK_INFO.colour;
+export function assignTransportModeColours(
+    modes: Iterable<string>,
+    palette: readonly string[] = TRANSPORT_MODE_PALETTE,
+): Map<string, string> {
+    const sorted = [...new Set(modes)].sort();
+    return new Map(sorted.map((mode, i) => [mode, palette[i % palette.length]]));
+}
 
 /** Colour used for missing / null attribute data. */
 export const MISSING_COLOUR = '#9E9E9E';
@@ -112,8 +143,9 @@ export type ColourStop = [number, string];
  * Return an array of colour stops for rendering a legend gradient.
  *
  * For continuous attributes the stops match the MapLibre interpolation.
- * For `transportMode`, returns one stop per mode (positions evenly spaced).
  * For `day`, returns the rainbow spectrum stops.
+ * `transportMode` has no gradient — it is a discrete set of modes, which the
+ * legend renders as a labelled list — so it returns no stops.
  */
 export function getColourStops(attribute: ColourAttribute, ranges: AttributeRanges, maxDayIndex: number): ColourStop[] {
     switch (attribute) {
@@ -169,10 +201,8 @@ export function getColourStops(attribute: ColourAttribute, ranges: AttributeRang
                 [1.0, SUN_MIDNIGHT], // Midnight
             ];
 
-        case 'transportMode': {
-            const entries = Object.entries(TRANSPORT_MODE_COLOURS);
-            return entries.map(([, colour], i) => [i / Math.max(1, entries.length - 1), colour] as ColourStop);
-        }
+        case 'transportMode':
+            return [];
     }
 }
 
@@ -186,11 +216,13 @@ export function getColourStops(attribute: ColourAttribute, ranges: AttributeRang
  * @param attribute - which attribute to visualise
  * @param ranges - global min/max ranges from the GeoJSON metadata
  * @param maxDayIndex - highest day index in the data (for spectrum endpoints)
+ * @param modeColours - colour per transport mode, from assignTransportModeColours
  */
 export function buildColourExpression(
     attribute: ColourAttribute,
     ranges: AttributeRanges,
     maxDayIndex: number,
+    modeColours: ReadonlyMap<string, string> = new Map(),
 ): MaplibreExpression {
     switch (attribute) {
         case 'day':
@@ -211,12 +243,10 @@ export function buildColourExpression(
             ]);
 
         case 'transportMode':
-            return expr([
-                'match',
-                ['get', 'transportMode'],
-                ...Object.entries(TRANSPORT_MODE_COLOURS).flat(),
-                TRANSPORT_MODE_FALLBACK,
-            ]);
+            // `match` requires at least one label/output pair, so a trip whose
+            // tracks all lack a mode paints a flat colour instead.
+            if (modeColours.size === 0) return TRANSPORT_MODE_NONE_COLOUR;
+            return expr(['match', ['get', 'transportMode'], ...[...modeColours].flat(), TRANSPORT_MODE_NONE_COLOUR]);
 
         case 'speeds': {
             const r = ranges.speed;
