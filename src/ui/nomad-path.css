@@ -128,26 +128,6 @@
     font-size: 11px;
     opacity: 0.6;
     flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    /* Mode names are arbitrary source strings; cap the width so a long one
-       cannot push the zoom button off the row (full text is in the tooltip). */
-    max-width: 84px;
-}
-
-/* Short line in the mode's colour — the same mark the map draws. */
-.np-track-row__mode-line {
-    width: 12px;
-    height: 3px;
-    border-radius: 2px;
-    flex-shrink: 0;
-}
-
-.np-track-row__mode-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
 .np-track-row__action {

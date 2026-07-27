@@ -2,7 +2,6 @@ import type { TrackFeature } from '../contract/types';
 import { deriveTrackId, extractTracks } from '../core/DataLoader';
 import { profileAction } from '../core/MapEngine';
 import type { LegendPanelConfig } from '../data/types';
-import { TRANSPORT_MODE_NONE_COLOUR, TRANSPORT_MODE_NONE_LABEL } from '../styling/ColorRamps';
 import { BasePanel } from './BasePanel';
 import type { UIContext } from './UIContext';
 
@@ -216,15 +215,20 @@ export class TrackLegend extends BasePanel {
         this._callbacks.onVisibilityChange?.(trackIds[0] ?? '', visible);
     }
 
-    /** Render a single track row with checkbox, name, transport mode, and zoom button. */
+    /**
+     * Render a single track row with checkbox, name, and zoom button.
+     *
+     * Deliberately no transport mode: the row would have to show it in the
+     * mode's palette colour, which only matches the map when the colour
+     * attribute IS transportMode — the rest of the time it reads as a legend
+     * key that disagrees with what is drawn. When mode colouring is active,
+     * AttributeLegend lists every mode with its swatch and name, so mode
+     * identity is never carried by colour alone.
+     */
     private _renderTrackRow(parent: HTMLElement, track: TrackFeature, onGroupUpdate?: () => void): void {
         const trackId = deriveTrackId(track);
-        const { name, transportMode } = track.properties;
+        const { name } = track.properties;
         const visible = this._ctx.layers.isTrackVisible(trackId);
-        const modeColour =
-            (transportMode != null ? this._ctx.layers.transportModeColours.get(transportMode) : undefined) ??
-            TRANSPORT_MODE_NONE_COLOUR;
-        const modeLabel = transportMode ?? TRANSPORT_MODE_NONE_LABEL;
 
         const row = document.createElement('div');
         row.className = 'np-track-row';
@@ -240,26 +244,6 @@ export class TrackLegend extends BasePanel {
         nameEl.className = 'np-track-row__name';
         nameEl.textContent = name;
         row.appendChild(nameEl);
-
-        // Mode names are verbatim source strings, so the label is set as text.
-        // The colour line repeats what the map draws; the name is what actually
-        // identifies the mode, since a long palette cannot keep every pair of
-        // colours distinguishable.
-        const modeEl = document.createElement('span');
-        modeEl.className = 'np-track-row__mode';
-        modeEl.title = modeLabel;
-
-        const modeLine = document.createElement('span');
-        modeLine.className = 'np-track-row__mode-line';
-        modeLine.style.background = modeColour;
-        modeEl.appendChild(modeLine);
-
-        const modeText = document.createElement('span');
-        modeText.className = 'np-track-row__mode-name';
-        modeText.textContent = modeLabel;
-        modeEl.appendChild(modeText);
-
-        row.appendChild(modeEl);
 
         const zoomBtn = document.createElement('button');
         zoomBtn.className = 'np-track-row__action';

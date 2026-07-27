@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { TrackFeature, TripData } from '../contract/types';
-import { assignTransportModeColours, TRANSPORT_MODE_NONE_COLOUR } from '../styling/ColorRamps';
+import { assignTransportModeColours } from '../styling/ColorRamps';
 import { groupTracksByDay, TrackLegend } from './TrackLegend';
 import type { UIContext } from './UIContext';
 
@@ -157,10 +157,8 @@ const GROUP_CHECKBOX_SEL = `.np-day-header ${CHECKBOX_SEL}`;
 /** Targets track-row-level zoom buttons, excluding the group header zoom button. */
 const TRACK_ZOOM_SEL = '.np-track-row .np-track-row__action';
 const TRACK_ROW_SEL = '.np-track-row';
-const MODE_NAME_SEL = '.np-track-row__mode-name';
 const MODE_SEL = '.np-track-row__mode';
 const PUBLIC_TRANSPORT = 'Public transport';
-const MODE_LINE_SEL = '.np-track-row__mode-line';
 const DAY_GROUP_COLLAPSED = 'np-day-group--collapsed';
 
 describe('TrackLegend', () => {
@@ -191,33 +189,16 @@ describe('TrackLegend', () => {
         expect(name?.textContent).toBe('Morning Drive');
     });
 
-    it('renders the verbatim transport mode string, unmapped and case-preserved', () => {
+    // The row deliberately shows no transport mode. Its colour would only agree
+    // with the map when the colour attribute IS transportMode; the rest of the
+    // time it would read as a legend key contradicting what is drawn.
+    it('shows no transport mode indicator on a track row', () => {
         const c = setup();
         const trip = makeTrip([makeTrack(DAY_1, 'A', { transportMode: PUBLIC_TRANSPORT })]);
         const { ctx } = mockCtx([trip]);
         new TrackLegend(c, ctx);
-        expect(c.querySelector(MODE_NAME_SEL)?.textContent).toBe(PUBLIC_TRANSPORT);
-        expect(c.querySelector(MODE_SEL)?.getAttribute('title')).toBe(PUBLIC_TRANSPORT);
-    });
-
-    it('colours the row line with the mode colour assigned by the layer manager', () => {
-        const c = setup();
-        const trip = makeTrip([makeTrack(DAY_1, 'A', { transportMode: 'Driving' })]);
-        const { ctx } = mockCtx([trip]);
-        new TrackLegend(c, ctx);
-        const line = c.querySelector<HTMLElement>(MODE_LINE_SEL);
-        const expected = ctx.layers.transportModeColours.get('Driving')!;
-        expect(line?.style.background).toBe(expected);
-    });
-
-    it('falls back to the neutral colour and "Other" when a track has no mode', () => {
-        const c = setup();
-        const trip = makeTrip([makeTrack(DAY_1, 'A', { transportMode: undefined })]);
-        const { ctx } = mockCtx([trip]);
-        new TrackLegend(c, ctx);
-        expect(c.querySelector(MODE_NAME_SEL)?.textContent).toBe('Other');
-        const line = c.querySelector<HTMLElement>(MODE_LINE_SEL);
-        expect(line?.style.background).toBe(TRANSPORT_MODE_NONE_COLOUR);
+        expect(c.querySelector(`${TRACK_ROW_SEL} ${MODE_SEL}`)).toBeNull();
+        expect(c.querySelector(TRACK_ROW_SEL)?.textContent).not.toContain(PUBLIC_TRANSPORT);
     });
 
     it('calls setTrackVisible when checkbox is toggled', () => {

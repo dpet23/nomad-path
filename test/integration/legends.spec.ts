@@ -208,10 +208,11 @@ test('AttributeLegend: mode colours are stable when a track is hidden', async ({
     expect(await swatches()).toEqual(before);
 });
 
-test('TrackLegend: rows show the verbatim mode, and Other when the track has none', async ({ page }) => {
+test('TrackLegend: rows carry no transport mode indicator', async ({ page }) => {
+    // A per-row mode colour would only match the map while the colour attribute
+    // is transportMode; the attribute legend is where mode identity lives.
     await gotoMap(page);
-    const modeNames = page.locator('.np-track-row .np-track-row__mode-name');
-    await expect(modeNames).toHaveText(['Driving', 'Walking', 'Other']);
+    await expect(page.locator('.np-track-row .np-track-row__mode')).toHaveCount(0);
 });
 
 // ---------------------------------------------------------------------------

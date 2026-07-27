@@ -84,12 +84,13 @@ test.describe('library renders pipeline data', () => {
         expect(dayHeaders).toEqual(['Day 1 \u2014 Jun 9', 'Day 2 \u2014 Jun 10', 'Day 3 \u2014 Jun 11']);
     });
 
-    test('track rows show the verbatim activity strings from the raw files', async ({ page }) => {
+    test('attribute legend lists the verbatim activity strings from the raw files', async ({ page }) => {
         await gotoMap(page);
-        const modes = await page.locator('.np-track-row .np-track-row__mode-name').allTextContents();
+        await page.selectOption('.np-attr-select', 'transportMode');
+        const modes = await page.locator('.np-mode-item').allTextContents();
         // Exactly what the GPX <osmand:activity> elements say — unmapped and
-        // case-preserved. The KML track declares none, hence "Other".
-        expect(modes.sort()).toEqual(['Other', 'car', 'driving', 'walking']);
+        // case-preserved, sorted. The KML track declares none, hence "Other".
+        expect(modes).toEqual(['car', 'driving', 'walking', 'Other']);
     });
 
     test('attribute legend shows pipeline ranges', async ({ page }) => {
