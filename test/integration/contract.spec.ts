@@ -44,10 +44,11 @@ test.describe('Output ⟷ input contract', () => {
     // with mocked AttributeLegend, rather than this end-to-end fixture.
     // No assertion here; the gap is acknowledged in the analysis doc.
     // -----------------------------------------------------------------------
-    // Gap 3: TrackProperties.transportMode is an open enum. Pipeline can emit
-    // OsmAnd activity strings like "snorkel", "horseback". Library must
-    // render these (paint expression has a fallback to drive at the segment
-    // level via `transportMode ?? 'drive'`).
+    // Gap 3: TrackProperties.transportMode is an open set — the pipeline emits
+    // whatever activity string the source file wrote ("snorkel", "Horseback").
+    // The library must render any of them: the mode reaches the segment
+    // property unchanged, and the paint expression gets a branch per mode
+    // present in the data.
     // -----------------------------------------------------------------------
     test('Gap 3: library renders track with unknown transportMode', async ({ page }) => {
         await gotoMapWithFixture(page, `${FX}/unknown-transport-mode.geojson`);
@@ -60,7 +61,8 @@ test.describe('Output ⟷ input contract', () => {
         });
         // 2-point track → 1 segment.
         expect(featureCount).toBe(1);
-        // Confirm the unknown mode reached the segment property (no silent overwrite).
+        // Confirm the mode reached the segment property verbatim (no mapping,
+        // no silent overwrite).
         const mode = await page.evaluate(() => {
             const source = (window as any)._map.getSource('np-tracks');
             const data = source?.serialize?.()?.data;

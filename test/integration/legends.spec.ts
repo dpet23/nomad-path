@@ -4,9 +4,9 @@
  * Uses the same fixture and test harness as map.spec.ts.
  *
  * Fixture tracks (in day order):
- *   Day 0 — Tokyo Drive    (visible,        drive, speeds 30-60 km/h, elevations 10-20 m)
- *   Day 1 — Sydney Walk    (hidden: true,   walk,  speeds 3-7 km/h,   elevations 1-3 m)
- *   Day 2 — Helsinki Flight(visible,        flight,speeds 200-800 km/h,elevations 5000-10000 m)
+ *   Day 0 — Tokyo Drive    (visible,      "Driving", speeds 30-60 km/h, elevations 10-20 m)
+ *   Day 1 — Sydney Walk    (hidden: true, "Walking", speeds 3-7 km/h,   elevations 1-3 m)
+ *   Day 2 — Helsinki Flight(visible,      no mode,   speeds 200-800 km/h, elevations 5000-10000 m)
  *
  * Attribute ranges are NON-OVERLAPPING so any leaked hidden track is detectable by value:
  *   Visible-only speed:     30-800 km/h  (Sydney Walk would change min to 3)
@@ -182,6 +182,36 @@ test('AttributeLegend: selecting transportMode shows mode list', async ({ page }
     await gotoMap(page);
     await page.selectOption('.np-attr-select', 'transportMode');
     await expect(page.locator('.np-mode-list')).toBeVisible();
+});
+
+test('AttributeLegend: mode list shows verbatim mode strings, plus Other for the track with none', async ({
+    page,
+}) => {
+    await gotoMap(page);
+    await page.selectOption('.np-attr-select', 'transportMode');
+    // Sorted mode order, then the no-mode entry. Helsinki Flight declares no
+    // mode, which is what puts "Other" on the list.
+    await expect(page.locator('.np-mode-item')).toHaveText(['Driving', 'Walking', 'Other']);
+});
+
+test('AttributeLegend: mode colours are stable when a track is hidden', async ({ page }) => {
+    await gotoMap(page);
+    await page.selectOption('.np-attr-select', 'transportMode');
+    const swatches = () =>
+        page.locator('.np-mode-item .np-track-row__swatch').evaluateAll(els =>
+            els.map(e => (e as HTMLElement).style.background),
+        );
+    const before = await swatches();
+    // Hide Sydney Walk's day group; "Walking" must keep its colour.
+    await page.locator('.np-track-legend .np-day-header').nth(1).click();
+    await page.locator('.np-track-legend .np-day-group').nth(1).locator('.np-track-row .np-track-row__checkbox').uncheck();
+    expect(await swatches()).toEqual(before);
+});
+
+test('TrackLegend: rows show the verbatim mode, and Other when the track has none', async ({ page }) => {
+    await gotoMap(page);
+    const modeNames = page.locator('.np-track-row .np-track-row__mode-name');
+    await expect(modeNames).toHaveText(['Driving', 'Walking', 'Other']);
 });
 
 // ---------------------------------------------------------------------------
