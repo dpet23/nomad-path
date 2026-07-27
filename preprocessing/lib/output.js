@@ -48,7 +48,7 @@ function extractArray(points, field) {
 
 /**
  * Extract sunAngle values, returning null if all points lack a timestamp
- * (e.g. a KML flight with no time data).
+ * (e.g. a plain KML LineString with no time data).
  *
  * @param {import('./enrichment.js').EnrichedPoint[]} points
  * @returns {(number | null)[] | null}
@@ -83,7 +83,7 @@ function trackToFeature(track) {
         ...(track.hidden && { hidden: true }),
         ...(track.excludeFromAutoBounds && { excludeFromAutoBounds: true }),
         group: track.group ?? null,
-        transportMode: track.transportMode,
+        ...(track.transportMode && { transportMode: track.transportMode }),
         ...(times && { times }),
         ...(elevations && { elevations }),
         ...(speeds && { speeds }),
@@ -130,11 +130,7 @@ export function buildGeoJSON({ tracks, waypoints, tripName, poiCategoryConfig = 
     const elevRange = { min: Infinity, max: -Infinity };
     const speedRange = { min: Infinity, max: -Infinity };
 
-    const sortedTracks = [...tracks].sort((a, b) => {
-        const keyA = a.day.match(/^flight-(\d{4}-\d{2}-\d{2})/)?.[1] ?? a.day;
-        const keyB = b.day.match(/^flight-(\d{4}-\d{2}-\d{2})/)?.[1] ?? b.day;
-        return keyA.localeCompare(keyB);
-    });
+    const sortedTracks = [...tracks].sort((a, b) => a.day.localeCompare(b.day));
 
     const trackFeatures = sortedTracks.map(track => {
         updateRange(elevRange, track.points.map(p => p.elevation));
@@ -163,17 +159,15 @@ export function buildGeoJSON({ tracks, waypoints, tripName, poiCategoryConfig = 
         const cat = w.category ?? 'unknown';
         poiCategories[cat] = (poiCategories[cat] ?? 0) + 1;
     }
-    const groundDays = [...new Set(
-        tracks.map(t => t.day).filter(d => !d.startsWith('flight-')),
-    )].sort();
+    const days = [...new Set(tracks.map(t => t.day))].sort();
     const stats = {
         trackCount: tracks.length,
         waypointCount: waypoints.length,
-        dayCount: groundDays.length,
+        dayCount: days.length,
         transportModes,
         poiCategories,
-        ...(groundDays.length > 0 && {
-            dateRange: { start: groundDays[0], end: groundDays[groundDays.length - 1] },
+        ...(days.length > 0 && {
+            dateRange: { start: days[0], end: days[days.length - 1] },
         }),
     };
 

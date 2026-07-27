@@ -21,15 +21,15 @@ function slugify(str) {
 }
 
 /**
- * Assign a local calendar date string (YYYY-MM-DD) to a non-flight track
- * based on the timestamp and timezone of its first timed point.
+ * Assign a local calendar date string (YYYY-MM-DD) to a track based on the
+ * timestamp and timezone of its first timed point.
  *
  * Falls back to the source filename stem if no timestamps are present.
  *
  * @param {import('./enrichment.js').EnrichedTrack} track
  * @returns {string}
  */
-function assignGroundDay(track) {
+function assignDay(track) {
     const firstTimed = track.points.find(p => p.time != null);
     if (!firstTimed) {
         return slugify(basename(track.sourceFile, extname(track.sourceFile)));
@@ -41,29 +41,6 @@ function assignGroundDay(track) {
         tz = 'UTC';
     }
     return DateTime.fromMillis(firstTimed.time, { zone: tz }).toFormat('yyyy-MM-dd');
-}
-
-/**
- * Assign a unique day key to a flight track so it is never merged with ground
- * tracks from the same calendar date. Each flight can then be toggled
- * independently in the map UI.
- *
- * Format: "flight-YYYY-MM-DD-<name-slug>" using the UTC departure date.
- * Falls back to "flight-<name-slug>" when no timestamp is present.
- *
- * @param {import('./enrichment.js').EnrichedTrack} track
- * @returns {string}
- */
-function assignFlightDay(track) {
-    const nameSlug = slugify(track.name);
-    const firstTimed = track.points.find(p => p.time != null);
-    if (!firstTimed) {
-        return `flight-${nameSlug}`;
-    }
-    const dt = DateTime.fromMillis(firstTimed.time, { zone: 'UTC' });
-    const utcDate = dt.toFormat('yyyy-MM-dd');
-    const utcTime = dt.toFormat('HHmm');
-    return `flight-${utcDate}-${utcTime}-${nameSlug}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -82,20 +59,13 @@ function assignFlightDay(track) {
  * Assign a `day` label to each enriched track, determining how tracks are
  * grouped for display and toggling on the map.
  *
- * - Ground tracks (drive, walk, boat, etc.): `day` is the local calendar date
- *   (YYYY-MM-DD) of the first timed point in the track's timezone. Tracks
- *   sharing the same date show/hide together.
- * - Flight tracks: each gets a unique `day` key so they are always independent.
+ * `day` is the local calendar date (YYYY-MM-DD) of the track's first timed
+ * point, in that point's timezone. Tracks sharing a date show and hide
+ * together, whatever kind of track they are.
  *
  * @param {import('./enrichment.js').EnrichedTrack[]} tracks
  * @returns {GroupedTrack[]}
  */
 export function groupTracks(tracks) {
-    return tracks.map(track => {
-        const day =
-            track.transportMode === 'flight'
-                ? assignFlightDay(track)
-                : assignGroundDay(track);
-        return { ...track, day };
-    });
+    return tracks.map(track => ({ ...track, day: assignDay(track) }));
 }
