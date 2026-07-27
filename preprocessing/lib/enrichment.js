@@ -138,7 +138,8 @@ function computeSpeedKmh(prev, curr) {
  * @typedef {Object} EnrichedTrack
  * @property {string} name
  * @property {string} sourceFile
- * @property {string} transportMode
+ * @property {string} [transportMode] - verbatim activity string, absent when
+ *   the source file declared none
  * @property {EnrichedPoint[]} points
  */
 

@@ -2,7 +2,7 @@ import type { Map as MaplibreMap } from 'maplibre-gl';
 
 import type { TripData } from './contract/types';
 import { deriveTrackId, extractTracks, loadTripData } from './core/DataLoader';
-import { type ColourAttribute, LayerManager, TRANSPORT_MODE_COLOURS } from './core/LayerManager';
+import { type ColourAttribute, LayerManager, TRANSPORT_MODE_PALETTE } from './core/LayerManager';
 import {
     type BasemapId,
     BASEMAPS,
@@ -24,7 +24,7 @@ import type { UIContext } from './ui/UIContext';
 export type { AttributeRange, AttributeRanges, TripData, TripMetadata } from './contract/types';
 export type { TravelMapConfig } from './data/types';
 export type { BasemapId, ColourAttribute };
-export { BASEMAPS, TRANSPORT_MODE_COLOURS };
+export { BASEMAPS, TRANSPORT_MODE_PALETTE };
 
 // ---------------------------------------------------------------------------
 // NomadPath

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { TrackFeature, TripData } from '../contract/types';
+import { assignTransportModeColours } from '../styling/ColorRamps';
 import { groupTracksByDay, TrackLegend } from './TrackLegend';
 import type { UIContext } from './UIContext';
 
@@ -10,7 +11,8 @@ import type { UIContext } from './UIContext';
 
 const DAY_1 = '2024-03-15';
 const DAY_2 = '2024-03-16';
-const FLIGHT_DAY = 'flight-2024-03-14-syd-nrt';
+/** A day key from a source file with no timestamps: the slugified filename stem. */
+const STEM_DAY = 'syd-nrt-no-time';
 
 const makeTrack = (day: string, name: string, overrides: Partial<TrackFeature['properties']> = {}): TrackFeature => ({
     type: 'Feature',
@@ -25,7 +27,7 @@ const makeTrack = (day: string, name: string, overrides: Partial<TrackFeature['p
         type: 'track',
         name,
         day,
-        transportMode: 'drive',
+        transportMode: 'Driving',
         ...overrides,
     },
 });
@@ -62,6 +64,13 @@ function mockCtx(trips: TripData[]): { ctx: UIContext; spies: MockSpies } {
             layers: {
                 isTrackVisible,
                 setTrackVisible,
+                transportModeColours: assignTransportModeColours(
+                    trips.flatMap(t =>
+                        t.features
+                            .map(f => (f.properties as TrackFeature['properties']).transportMode)
+                            .filter((m): m is string => m != null),
+                    ),
+                ),
                 get visibleSegmentCount() {
                     return 0;
                 },
@@ -121,26 +130,18 @@ describe('groupTracksByDay', () => {
         expect(groups[0].label).toContain('Mar');
     });
 
-    it('labels flight-day keys as "Flight — Mon DD"', () => {
-        const groups = groupTracksByDay([makeTrack(FLIGHT_DAY, 'SYD-NRT')]);
-        expect(groups[0].label).toMatch(/^Flight/);
-        expect(groups[0].label).toContain('Mar');
+    it('shows a non-date day key verbatim rather than as "Invalid Date"', () => {
+        const groups = groupTracksByDay([makeTrack(STEM_DAY, 'SYD-NRT')]);
+        expect(groups[0].label).toBe(`Day 1 \u2014 ${STEM_DAY}`);
     });
 
-    it('preserves insertion order for flight days mixed with regular days', () => {
-        const tracks = [makeTrack(DAY_1, 'A'), makeTrack(FLIGHT_DAY, 'SYD-NRT'), makeTrack(DAY_2, 'B')];
+    it('numbers every day group, whatever kind of track it holds', () => {
+        const tracks = [makeTrack(DAY_1, 'A'), makeTrack(STEM_DAY, 'SYD-NRT'), makeTrack(DAY_2, 'B')];
         const groups = groupTracksByDay(tracks);
-        expect(groups[0].day).toBe(DAY_1);
-        expect(groups[1].day).toBe(FLIGHT_DAY);
-        expect(groups[2].day).toBe(DAY_2);
-    });
-
-    it('flight days between ground days do not increment the ground day counter', () => {
-        const tracks = [makeTrack(DAY_1, 'A'), makeTrack(FLIGHT_DAY, 'SYD-NRT'), makeTrack(DAY_2, 'B')];
-        const groups = groupTracksByDay(tracks);
+        expect(groups.map(g => g.day)).toEqual([DAY_1, STEM_DAY, DAY_2]);
         expect(groups[0].label).toMatch(/^Day 1/);
-        expect(groups[1].label).toMatch(/^Flight/);
-        expect(groups[2].label).toMatch(/^Day 2/);
+        expect(groups[1].label).toMatch(/^Day 2/);
+        expect(groups[2].label).toMatch(/^Day 3/);
     });
 });
 
@@ -156,6 +157,8 @@ const GROUP_CHECKBOX_SEL = `.np-day-header ${CHECKBOX_SEL}`;
 /** Targets track-row-level zoom buttons, excluding the group header zoom button. */
 const TRACK_ZOOM_SEL = '.np-track-row .np-track-row__action';
 const TRACK_ROW_SEL = '.np-track-row';
+const MODE_SEL = '.np-track-row__mode';
+const PUBLIC_TRANSPORT = 'Public transport';
 const DAY_GROUP_COLLAPSED = 'np-day-group--collapsed';
 
 describe('TrackLegend', () => {
@@ -186,13 +189,16 @@ describe('TrackLegend', () => {
         expect(name?.textContent).toBe('Morning Drive');
     });
 
-    it('renders transport mode emoji', () => {
+    // The row deliberately shows no transport mode. Its colour would only agree
+    // with the map when the colour attribute IS transportMode; the rest of the
+    // time it would read as a legend key contradicting what is drawn.
+    it('shows no transport mode indicator on a track row', () => {
         const c = setup();
-        const trip = makeTrip([makeTrack(DAY_1, 'A', { transportMode: 'walk' })]);
+        const trip = makeTrip([makeTrack(DAY_1, 'A', { transportMode: PUBLIC_TRANSPORT })]);
         const { ctx } = mockCtx([trip]);
         new TrackLegend(c, ctx);
-        const mode = c.querySelector('.np-track-row__mode');
-        expect(mode?.textContent).toBe('\u{1F6B6}');
+        expect(c.querySelector(`${TRACK_ROW_SEL} ${MODE_SEL}`)).toBeNull();
+        expect(c.querySelector(TRACK_ROW_SEL)?.textContent).not.toContain(PUBLIC_TRANSPORT);
     });
 
     it('calls setTrackVisible when checkbox is toggled', () => {

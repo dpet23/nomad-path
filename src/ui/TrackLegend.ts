@@ -2,7 +2,6 @@ import type { TrackFeature } from '../contract/types';
 import { deriveTrackId, extractTracks } from '../core/DataLoader';
 import { profileAction } from '../core/MapEngine';
 import type { LegendPanelConfig } from '../data/types';
-import { TRANSPORT_MODE_FALLBACK_INFO, TRANSPORT_MODES } from '../styling/ColorRamps';
 import { BasePanel } from './BasePanel';
 import type { UIContext } from './UIContext';
 
@@ -15,18 +14,18 @@ const DATE_FMT = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' 
 /** Measure name for any track-visibility toggle (single row or day group). */
 const TOGGLE_TRACK_MEASURE = 'nomadpath.Toggle track';
 
-/** Format an ISO date string (or flight-day key) as "Mar 15". */
-function formatDayLabel(isoDay: string): string {
-    // Flight-day keys: "flight-YYYY-MM-DD-slug" — extract the date part.
-    const match = isoDay.match(/^flight-(\d{4}-\d{2}-\d{2})/);
-    const dateStr = match ? match[1] : isoDay;
-    const [y, m, d] = dateStr.split('-').map(Number);
+/**
+ * Format a day key as "Mar 15".
+ *
+ * Day keys are ISO dates, except for tracks whose source file had no
+ * timestamps: those fall back to the slugified filename stem, which is shown
+ * as-is rather than run through a date formatter that would render it as
+ * "Invalid Date".
+ */
+function formatDayLabel(day: string): string {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return day;
+    const [y, m, d] = day.split('-').map(Number);
     return DATE_FMT.format(new Date(y, m - 1, d));
-}
-
-/** Return true if the day key represents a flight. */
-function isFlightDay(day: string): boolean {
-    return day.startsWith('flight-');
 }
 
 // ---------------------------------------------------------------------------
@@ -40,10 +39,7 @@ export interface DayGroup {
     tracks: TrackFeature[];
 }
 
-/**
- * Group tracks by day, sorted chronologically.
- * Flight-day keys sort alongside regular ISO dates.
- */
+/** Group tracks by day, sorted chronologically. */
 export function groupTracksByDay(tracks: TrackFeature[]): DayGroup[] {
     const byDay = new Map<string, TrackFeature[]>();
     for (const t of tracks) {
@@ -62,9 +58,8 @@ export function groupTracksByDay(tracks: TrackFeature[]): DayGroup[] {
     return days.map(day => {
         const grouped = byDay.get(day)!;
 
-        if (!isFlightDay(day)) dayNum++;
-        const prefix = isFlightDay(day) ? 'Flight' : `Day ${dayNum}`;
-        const label = `${prefix} \u2014 ${formatDayLabel(day)}`;
+        dayNum++;
+        const label = `Day ${dayNum} \u2014 ${formatDayLabel(day)}`;
 
         return { day, label, tracks: grouped };
     });
@@ -220,12 +215,20 @@ export class TrackLegend extends BasePanel {
         this._callbacks.onVisibilityChange?.(trackIds[0] ?? '', visible);
     }
 
-    /** Render a single track row with checkbox, name, mode emoji, and zoom button. */
+    /**
+     * Render a single track row with checkbox, name, and zoom button.
+     *
+     * Deliberately no transport mode: the row would have to show it in the
+     * mode's palette colour, which only matches the map when the colour
+     * attribute IS transportMode — the rest of the time it reads as a legend
+     * key that disagrees with what is drawn. When mode colouring is active,
+     * AttributeLegend lists every mode with its swatch and name, so mode
+     * identity is never carried by colour alone.
+     */
     private _renderTrackRow(parent: HTMLElement, track: TrackFeature, onGroupUpdate?: () => void): void {
         const trackId = deriveTrackId(track);
-        const { name, transportMode } = track.properties;
+        const { name } = track.properties;
         const visible = this._ctx.layers.isTrackVisible(trackId);
-        const modeInfo = TRANSPORT_MODES[transportMode ?? ''] ?? TRANSPORT_MODE_FALLBACK_INFO;
 
         const row = document.createElement('div');
         row.className = 'np-track-row';
@@ -241,12 +244,6 @@ export class TrackLegend extends BasePanel {
         nameEl.className = 'np-track-row__name';
         nameEl.textContent = name;
         row.appendChild(nameEl);
-
-        const modeEl = document.createElement('span');
-        modeEl.className = 'np-track-row__mode';
-        modeEl.textContent = modeInfo.emoji;
-        modeEl.title = modeInfo.label;
-        row.appendChild(modeEl);
 
         const zoomBtn = document.createElement('button');
         zoomBtn.className = 'np-track-row__action';

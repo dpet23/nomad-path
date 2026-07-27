@@ -169,8 +169,8 @@ describe('successful build', () => {
 
         expect(r.status, r.stderr).toBe(0);
         const okLine = r.stdout.split('\n').find(l => l.startsWith('[OK] '));
-        // `<N> tracks (<modes>)` — single mode renders as e.g. `1 tracks (1 drive)`.
-        expect(okLine).toMatch(/\| \d+ tracks \([^)]+\) \|/);
+        // `<N> tracks (<modes>)` — the first clause after the [OK] marker.
+        expect(okLine).toMatch(/^\[OK\] \d+ tracks \([^)]+\) \|/);
     });
 
     it('omits the POI clause when there are no waypoints', () => {
@@ -504,7 +504,7 @@ describe(`--init ${CONFIG_FILE} template`, () => {
         const yaml = readFileSync(join(input, CONFIG_FILE), 'utf8');
 
         // No real entries; show the user what one would look like.
-        expect(yaml).toMatch(/^ {2}#.*my-flights/m);
+        expect(yaml).toMatch(/^ {2}# flights:$/m);
     });
 
     it('writes valid yaml that round-trips through the parser', () => {

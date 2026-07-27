@@ -85,7 +85,7 @@ describe('buildGeoJSON -- track features', () => {
     it('sets required track properties', () => {
         expect(track.properties.name).toBe('Morning Drive');
         expect(track.properties.type).toBe('track');
-        expect(track.properties.transportMode).toBe('drive');
+        expect(track.properties.transportMode).toBe('driving');
         expect(track.properties.day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
         // hidden is omitted from output when false (the visible default).
         expect(track.properties.hidden).toBeUndefined();
@@ -135,15 +135,19 @@ describe('buildGeoJSON -- track features', () => {
 });
 
 // ---------------------------------------------------------------------------
-// KML flight -- omitted parallel arrays when all values absent
+// KML with no timestamps -- omitted parallel arrays when all values absent
 // ---------------------------------------------------------------------------
 
-describe('buildGeoJSON -- KML flight (no timestamps)', () => {
+describe('buildGeoJSON -- KML with no timestamps', () => {
     const result = runPipeline([], [join(FIXTURES, 'flight-SYD-NRT.kml')]);
     const track = result.features.find(f => f.properties.type === 'track');
 
-    it('produces a flight track with day key starting with "flight-"', () => {
-        expect(track.properties.day).toMatch(/^flight-/);
+    it('falls back to the slugified filename stem for the day key', () => {
+        expect(track.properties.day).toBe('flight-syd-nrt');
+    });
+
+    it('omits transportMode — KML declares no activity', () => {
+        expect(track.properties).not.toHaveProperty('transportMode');
     });
 
     it('omits times array when no timestamps present', () => {
@@ -263,13 +267,13 @@ describe('buildGeoJSON -- stats', () => {
         expect(stats.waypointCount).toBe(0);
     });
 
-    it('counts unique ground days', () => {
+    it('counts unique days', () => {
         expect(stats.dayCount).toBe(1);
     });
 
-    it('counts transport modes', () => {
-        expect(stats.transportModes).toHaveProperty('drive');
-        expect(stats.transportModes.drive).toBe(1);
+    it('counts transport modes under their verbatim activity strings', () => {
+        expect(stats.transportModes).toHaveProperty('driving');
+        expect(stats.transportModes.driving).toBe(1);
     });
 
     it('counts POI categories from waypoints', () => {
@@ -285,16 +289,15 @@ describe('buildGeoJSON -- stats', () => {
         expect(stats.poiCategories).toEqual({});
     });
 
-    it('includes dateRange for ground tracks', () => {
+    it('includes dateRange', () => {
         expect(stats.dateRange).toBeDefined();
         expect(stats.dateRange.start).toMatch(/^\d{4}-\d{2}-\d{2}$/);
         expect(stats.dateRange.end).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     });
 
-    it('excludes flight day keys from dayCount and dateRange', () => {
+    it('counts tracks with no activity under "unknown"', () => {
         const result2 = runPipeline([], [join(FIXTURES, 'flight-SYD-NRT.kml')]);
-        expect(result2.metadata.stats.dayCount).toBe(0);
-        expect(result2.metadata.stats.dateRange).toBeUndefined();
+        expect(result2.metadata.stats.transportModes).toEqual({ unknown: 1 });
     });
 });
 
@@ -335,16 +338,18 @@ describe('buildGeoJSON -- track ordering', () => {
         expect(names).toEqual(['A', 'B', 'C']);
     });
 
-    it('sorts flight-day keys by embedded date', () => {
+    it('sorts stem-derived day keys lexically, after the dated ones', () => {
+        // No-timestamp files fall back to a slugified filename stem, which is
+        // not a date. They sort as plain strings alongside the dated keys.
         const tracks = [
-            makeTrack('flight-2024-03-16-nrt-lax', 'Late Flight'),
-            makeTrack('flight-2024-03-14-syd-nrt', 'Early Flight'),
+            makeTrack('nrt-lax', 'Stem'),
+            makeTrack('2024-03-14', 'Dated'),
         ];
         const result = buildGeoJSON({ tracks, waypoints: [], tripName: 'Test' });
         const names = result.features
             .filter(f => f.properties.type === 'track')
             .map(f => f.properties.name);
-        expect(names).toEqual(['Early Flight', 'Late Flight']);
+        expect(names).toEqual(['Dated', 'Stem']);
     });
 });
 
@@ -398,7 +403,7 @@ describe('buildGeoJSON -- excludeFromAutoBounds', () => {
         return {
             name,
             sourceFile: 'test.gpx',
-            transportMode: 'flight',
+            transportMode: 'aviation',
             day,
             group: 'flights-2025',
             hidden: true,
@@ -412,7 +417,7 @@ describe('buildGeoJSON -- excludeFromAutoBounds', () => {
 
     it('propagates excludeFromAutoBounds: true to feature properties', () => {
         const result = buildGeoJSON({
-            tracks: [makeGroupedTrack('flight-2024-01-01-qf1', 'QF1', true)],
+            tracks: [makeGroupedTrack('2024-01-01', 'QF1', true)],
             waypoints: [],
             tripName: 'Test',
         });
@@ -422,7 +427,7 @@ describe('buildGeoJSON -- excludeFromAutoBounds', () => {
 
     it('omits excludeFromAutoBounds from feature properties when false', () => {
         const result = buildGeoJSON({
-            tracks: [makeGroupedTrack('flight-2024-01-01-qf2', 'QF2', false)],
+            tracks: [makeGroupedTrack('2024-01-02', 'QF2', false)],
             waypoints: [],
             tripName: 'Test',
         });

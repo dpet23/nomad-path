@@ -1,4 +1,4 @@
-<!-- Claude: Keep in sync with src/index.ts (NomadPath.create options, setColourAttribute, setTrackVisible, setBasemap, trips getter) and src/styling/ColorRamps.ts (TRANSPORT_MODE_COLOURS). Update the basemap table if BASEMAPS changes in src/core/MapEngine.ts. -->
+<!-- Claude: Keep in sync with src/index.ts (NomadPath.create options, setColourAttribute, setTrackVisible, setBasemap, trips getter) and src/styling/ColorRamps.ts (TRANSPORT_MODE_PALETTE). Update the basemap table if BASEMAPS changes in src/core/MapEngine.ts. -->
 
 # API Reference
 
@@ -41,15 +41,22 @@ map.setColourAttribute('day');           // rainbow spectrum across all days
 map.setColourAttribute('speed');         // green → yellow → red
 map.setColourAttribute('elevation');     // dark green → yellow → white
 map.setColourAttribute('sunAngle');      // night blue → orange → noon yellow
-map.setColourAttribute('transportMode'); // per-mode fixed colours
+map.setColourAttribute('transportMode'); // one palette colour per mode in the data
 ```
 
-Transport mode colours are exported for use in custom UI:
+Transport modes are whatever activity string the source files declared, so
+there is no fixed mode-to-colour table. Colours come from an ordered palette,
+handed out in sorted mode order across all loaded tracks:
 
 ```javascript
-import { TRANSPORT_MODE_COLOURS } from './nomad-path.js';
-// { walk: '#4CAF50', drive: '#2196F3', flight: '#F44336', ... }
+import { TRANSPORT_MODE_PALETTE, assignTransportModeColours } from './nomad-path.js';
+
+assignTransportModeColours(['Walking', 'Driving']);
+// Map { 'Driving' => '#2a78d6', 'Walking' => '#eb6834' }
 ```
+
+Tracks whose source declared no activity have no `transportMode` and render in
+a neutral colour.
 
 ---
 

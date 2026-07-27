@@ -1,4 +1,4 @@
-<!-- Claude: Keep in sync with preprocessing/lib/parsers.js, enrichment.js, grouping.js, output.js, and preprocessing/build-trip-data.js. Sections most prone to staleness: "Transport mode detection" (priority order and OsmAnd activity mapping in parsers.js), "Sun angle enrichment" (stored value range — confirmed 0-360 from enrichment.js lines 47-51), "Output format" (JSON schema — update if new properties are added to output.js). -->
+<!-- Claude: Keep in sync with preprocessing/lib/parsers.js, enrichment.js, grouping.js, output.js, and preprocessing/build-trip-data.js. Sections most prone to staleness: "Transport mode" (parsers.js copies the activity string verbatim — if any mapping or inference reappears there, this section is wrong), "Sun angle enrichment" (stored value range — confirmed 0-360 from enrichment.js lines 47-51), "Output format" (JSON schema — update if new properties are added to output.js). -->
 
 # Preprocessing Pipeline
 
@@ -76,8 +76,8 @@ omitted from `nomadpath.yaml` inherit the defaults. Example:
 # nomadpath.yaml — Nomad Path preprocessing configuration
 
 groups:
-  # Transport flight legs — hidden so the day-by-day view isn't
-  # dominated by flight arcs. Toggle on in the map legend to see them.
+  # Long transport legs — hidden so the day-by-day view isn't dominated by
+  # them. Toggle on in the map legend to see them.
   flights-2025:
     hidden: true
 ```
@@ -203,7 +203,7 @@ git push origin master
 # remote: Writing changes
 # remote: Changes saved, running build
 # remote: [BUILD] Starting
-# remote: [OK] 12 tracks (drive: 8, walk: 4) | 3 POIs (landmark: 3) | 1.2s
+# remote: [OK] 12 tracks (8 Driving, 4 Walking) | 3 POIs (landmark: 3) | 1.2s
 ```
 
 Refresh the browser tab serving the map to see the new tracks.
@@ -236,39 +236,26 @@ git -C <repo> config --unset receive.denyCurrentBranch
 
 ## GPX file conventions
 
-### Transport mode detection
+### Transport mode
 
-The parser infers transport mode from (in priority order):
+A track's transport mode is the **activity string its source file declares,
+copied verbatim** — not lowercased, not mapped to a canonical vocabulary, not
+guessed from anything else. `Public transport` stays `Public transport`;
+`Walking` and `walking` are two different modes.
 
-1. **`flights/`-prefixed subfolder in path** — any file under a subfolder whose name starts with `flights` is forced to `flight` mode
-2. **OsmAnd `<osmand:activity>` extension** — if you record with OsmAnd, the activity is stored in the GPX. Read from three locations (in priority order):
-   - `<metadata><extensions><osmand:activity>` — OsmAnd default location
-   - `<trk><osmand:activity>` — some OsmAnd versions
-   - `<trk><extensions><osmand:activity>` — OsmAnd alternative
-3. **KML `<Document><name>` starting with "FlightAware"** — FlightAware KML exports are detected automatically even if the file has been renamed
-4. **Filename keywords** — word-boundary aware (`\b`), so `festival.gpx` doesn't match `sail`:
+The activity is read from the GPX `<osmand:activity>` extension, in three
+locations (priority order):
 
-| Pattern in filename | Detected mode |
-|--------------------|---------------|
-| `flight`, `fly`, `plane`, `air` | `flight` |
-| `walk`, `hike`, `trek`, `run`, `jog` | `walk` |
-| `cycle`, `bike`, `cycling`, `biking` | `cycling` |
-| `boat`, `sail`, `ferry`, `ship`, `kayak`, `canoe` | `boat` |
-| (anything else) | `drive` |
+- `<metadata><extensions><osmand:activity>` — OsmAnd default location
+- `<trk><osmand:activity>` — some OsmAnd versions
+- `<trk><extensions><osmand:activity>` — OsmAnd alternative
 
-5. **Fallback** — `drive`
+A file that declares no activity produces a track with **no** `transportMode`
+property, which the map renders in a neutral colour labelled "Other". Nothing
+else is consulted: not the filename, not the folder, not the KML document name.
 
-OsmAnd activity strings are mapped to canonical modes:
-
-| OsmAnd activity | Canonical mode |
-|----------------|----------------|
-| `car`, `passenger`, `public transport` | `drive` |
-| `walking`, `hiking`, `running` | `walk` |
-| `cycling`, `biking` | `cycling` |
-| `boating`, `sailing` | `boat` |
-| `skiing` | `skiing` |
-| `flying` | `flight` |
-| (unknown) | used as-is (lowercased) |
+The map assigns each mode a colour from an ordered palette, so new activity
+strings need no code change to render.
 
 ### Speed data
 
@@ -285,8 +272,7 @@ Speed is `null` for points with no extension data and no timestamps.
 The **day key** for each track is the calendar date in the GPS device's **local timezone** at the
 first point's timestamp. The local timezone is looked up from the coordinates using `@photostructure/tz-lookup`.
 
-For flights, a special `flight-{dep_date}-{dep_time}` key is used based on the departure time,
-because a flight may cross multiple calendar days.
+Every track is keyed this way — no kind of track gets a day key of its own.
 
 Tracks without timestamps (e.g. plain KML files) use the filename as the day key.
 
@@ -295,7 +281,8 @@ Tracks without timestamps (e.g. plain KML files) use the filename as the day key
 
 ## KML file conventions
 
-KML has no standard activity metadata — transport mode is inferred from filename only.
+KML has no standard activity metadata, so KML tracks carry no transport mode
+and render as "Other".
 
 KML `LineString` elements become tracks. KML `Point` elements (Placemarks with point geometry)
 become POI waypoints.
@@ -360,7 +347,7 @@ The output is a GeoJSON `FeatureCollection` with embedded metadata:
       "trackCount": 42,
       "waypointCount": 18,
       "dayCount": 14,
-      "transportModes": { "drive": 28, "walk": 12, "flight": 2 },
+      "transportModes": { "Driving": 28, "Walking": 12, "unknown": 2 },
       "dateRange": { "start": "2024-03-15", "end": "2024-03-28" }
     }
   },
@@ -373,7 +360,7 @@ The output is a GeoJSON `FeatureCollection` with embedded metadata:
         "name": "Morning Drive",
         "day": "2024-03-15",
         "group": null,
-        "transportMode": "drive",
+        "transportMode": "Driving",
         "times":      [1710489600000, 1710489900000, ...],
         "elevations": [40, 42, 45, ...],
         "speeds":     [29.99, 45.0, null, ...],

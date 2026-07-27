@@ -21,11 +21,11 @@ import { gotoMap } from './helpers';
 // Fixture constants — derived from pipeline output, never guessed.
 //
 // The fixture has:
-//   4 tracks: 1 flight + 2 drives + 1 walk
+//   4 tracks, with verbatim transport modes: "driving", "car", "walking", and
+//     one KML track (TST101) whose file declares no activity, so it has none
 //   2 POIs: accommodation (visible) + landmark (hidden via yaml)
-//   2 ground days: 2025-06-10 (drive + walk), 2025-06-11 (drive)
-//   1 flight day key: flight-2025-06-09-0600-tst101-lebl-lfpg
-//   groups: flights (excludeFromAutoBounds), root-level ground tracks
+//   3 days: 2025-06-09 (TST101), 2025-06-10 (driving + walking), 2025-06-11 (car)
+//   groups: flights (excludeFromAutoBounds), root-level tracks
 //   yaml: landmark POI hidden: true
 // ---------------------------------------------------------------------------
 
@@ -73,14 +73,24 @@ test.describe('library renders pipeline data', () => {
         expect(poiCount).toBe(2);
     });
 
-    test('track legend shows correct day groups', async ({ page }) => {
+    test('track legend shows one day group per pipeline day', async ({ page }) => {
         await gotoMap(page);
-        const dayHeaders = await page.locator('.np-track-legend .np-day-header > span').allTextContents();
-        // Should have day groups for the pipeline output dates
-        expect(dayHeaders.length).toBeGreaterThanOrEqual(2);
-        // Flight day header should contain the flight name
-        const hasFlight = dayHeaders.some(h => /TST101/i.test(h) || /flight/i.test(h));
-        expect(hasFlight).toBe(true);
+        // `> span` also matches each header's collapse caret, so filter to labels.
+        const dayHeaders = (
+            await page.locator('.np-track-legend .np-day-header > span').allTextContents()
+        ).filter(h => h.startsWith('Day '));
+        // Every track is grouped by calendar date — no track kind gets a group
+        // of its own — so the three fixture dates give three groups.
+        expect(dayHeaders).toEqual(['Day 1 \u2014 Jun 9', 'Day 2 \u2014 Jun 10', 'Day 3 \u2014 Jun 11']);
+    });
+
+    test('attribute legend lists the verbatim activity strings from the raw files', async ({ page }) => {
+        await gotoMap(page);
+        await page.selectOption('.np-attr-select', 'transportMode');
+        const modes = await page.locator('.np-mode-item').allTextContents();
+        // Exactly what the GPX <osmand:activity> elements say — unmapped and
+        // case-preserved, sorted. The KML track declares none, hence "Other".
+        expect(modes).toEqual(['car', 'driving', 'walking', 'Other']);
     });
 
     test('attribute legend shows pipeline ranges', async ({ page }) => {

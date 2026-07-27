@@ -12,24 +12,25 @@ import { groupTracks } from './grouping.js';
  *
  * @param {object} opts
  * @param {string} opts.name
- * @param {string} opts.transportMode
+ * @param {string} [opts.transportMode]
+ * @param {string} [opts.sourceFile]
  * @param {{lat: number, lon: number, time?: number}[]} opts.points
  * @returns {import('./enrichment.js').EnrichedTrack}
  */
-function makeTrack({ name, transportMode, points }) {
+function makeTrack({ name, transportMode, sourceFile, points }) {
     return {
         name,
-        sourceFile: `${name}.gpx`,
+        sourceFile: sourceFile ?? `${name}.gpx`,
         transportMode,
         points: points.map(p => ({ lon: p.lon, lat: p.lat, time: p.time, sunAngle: null })),
     };
 }
 
 // ---------------------------------------------------------------------------
-// Ground track day assignment
+// Day assignment
 // ---------------------------------------------------------------------------
 
-describe('groupTracks -- ground tracks', () => {
+describe('groupTracks -- day assignment', () => {
     it('assigns YYYY-MM-DD based on local date of first timed point', () => {
         // Tokyo (UTC+9): 2024-03-15T08:00Z = 2024-03-15 17:00 JST
         const track = makeTrack({
@@ -165,11 +166,15 @@ describe('groupTracks -- ground tracks', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Flight track day assignment
+// No track kind is special
+//
+// Flights used to get their own `flight-…` day key so they never merged with
+// ground tracks. That special case is gone: every track is grouped by the
+// local calendar date of its first timed point, whatever it is.
 // ---------------------------------------------------------------------------
 
-describe('groupTracks -- flight tracks', () => {
-    it('assigns a unique key that starts with "flight-"', () => {
+describe('groupTracks -- no track kind is special', () => {
+    it('gives a flight an ordinary calendar-date day key', () => {
         const flight = makeTrack({
             name: 'Flight SYD-NRT',
             transportMode: 'flight',
@@ -179,75 +184,42 @@ describe('groupTracks -- flight tracks', () => {
             ],
         });
         const [grouped] = groupTracks([flight]);
-        expect(grouped.day).toMatch(/^flight-/);
+        // Sydney local date for 00:30 UTC on the 16th is the 16th.
+        expect(grouped.day).toBe('2024-03-16');
     });
 
-    it('uses UTC departure date in the key', () => {
+    it('puts a flight in the same day group as a ground track on that date', () => {
         const flight = makeTrack({
             name: 'Flight SYD-NRT',
             transportMode: 'flight',
             points: [
-                { lat: -33.9461, lon: 151.1772, time: Date.parse('2024-03-16T00:30:00Z') },
-                { lat: 35.7647, lon: 140.3864, time: Date.parse('2024-03-16T09:00:00Z') },
-            ],
-        });
-        const [grouped] = groupTracks([flight]);
-        expect(grouped.day).toContain('2024-03-16');
-    });
-
-    it('gives two flights on different days distinct keys', () => {
-        const f1 = makeTrack({
-            name: 'Flight A',
-            transportMode: 'flight',
-            points: [
-                { lat: -33.9461, lon: 151.1772, time: Date.parse('2024-03-16T00:30:00Z') },
-                { lat: 35.7647, lon: 140.3864 },
-            ],
-        });
-        const f2 = makeTrack({
-            name: 'Flight B',
-            transportMode: 'flight',
-            points: [
-                { lat: 35.7647, lon: 140.3864, time: Date.parse('2024-03-20T10:00:00Z') },
-                { lat: 1.3521, lon: 103.8198 },
-            ],
-        });
-        const [g1, g2] = groupTracks([f1, f2]);
-        expect(g1.day).not.toBe(g2.day);
-    });
-
-    it('is never equal to a ground track day key on the same UTC date', () => {
-        const flight = makeTrack({
-            name: 'Flight SYD-NRT',
-            transportMode: 'flight',
-            points: [
-                { lat: -33.9461, lon: 151.1772, time: Date.parse('2024-03-16T00:30:00Z') },
-                { lat: 35.7647, lon: 140.3864 },
+                { lat: 35.7647, lon: 140.3864, time: Date.parse('2024-03-16T02:00:00Z') },
+                { lat: 35.6895, lon: 139.6917 },
             ],
         });
         const ground = makeTrack({
             name: 'drive',
-            transportMode: 'drive',
+            transportMode: 'driving',
             points: [
-                { lat: 35.6895, lon: 139.6917, time: Date.parse('2024-03-16T02:00:00Z') },
-                { lat: 35.6900, lon: 139.6925 },
+                { lat: 35.6895, lon: 139.6917, time: Date.parse('2024-03-16T03:00:00Z') },
+                { lat: 35.69, lon: 139.6925 },
             ],
         });
         const [gFlight, gGround] = groupTracks([flight, ground]);
-        expect(gFlight.day).not.toBe(gGround.day);
+        expect(gFlight.day).toBe(gGround.day);
     });
 
-    it('falls back gracefully when no timestamps are present', () => {
+    it('falls back to the filename stem when a flight has no timestamps', () => {
         const flight = makeTrack({
             name: 'Flight SYD-NRT',
-            transportMode: 'flight',
+            sourceFile: '/trip/FlightAware_QFA468.kml',
             points: [
                 { lat: -33.9461, lon: 151.1772 },
                 { lat: 35.7647, lon: 140.3864 },
             ],
         });
         const [grouped] = groupTracks([flight]);
-        expect(grouped.day).toMatch(/^flight-/);
+        expect(grouped.day).toBe('flightaware-qfa468');
     });
 });
 
@@ -258,28 +230,6 @@ describe('groupTracks -- flight tracks', () => {
 describe('groupTracks -- edge cases', () => {
     it('returns empty array for empty input', () => {
         expect(groupTracks([])).toEqual([]);
-    });
-
-    it('two flights on the same UTC date with the same name get distinct day keys', () => {
-        // Connecting flights or a rebooking: same route code, same departure date
-        const f1 = makeTrack({
-            name: 'Flight SYD-NRT',
-            transportMode: 'flight',
-            points: [
-                { lat: -33.9461, lon: 151.1772, time: Date.parse('2024-03-16T00:30:00Z') },
-                { lat: 35.7647, lon: 140.3864 },
-            ],
-        });
-        const f2 = makeTrack({
-            name: 'Flight SYD-NRT',
-            transportMode: 'flight',
-            points: [
-                { lat: -33.9461, lon: 151.1772, time: Date.parse('2024-03-16T14:00:00Z') },
-                { lat: 35.7647, lon: 140.3864 },
-            ],
-        });
-        const [g1, g2] = groupTracks([f1, f2]);
-        expect(g1.day).not.toBe(g2.day);
     });
 
     it('does not crash when coordinates are out of valid range', () => {
@@ -304,7 +254,7 @@ describe('groupTracks -- property passthrough', () => {
     it('preserves all existing track properties', () => {
         const track = makeTrack({
             name: 'test',
-            transportMode: 'drive',
+            transportMode: 'Snorkel',
             points: [
                 { lat: 35.6895, lon: 139.6917, time: Date.parse('2024-03-15T08:00:00Z') },
                 { lat: 35.6900, lon: 139.6925 },
@@ -312,7 +262,7 @@ describe('groupTracks -- property passthrough', () => {
         });
         const [grouped] = groupTracks([track]);
         expect(grouped.name).toBe('test');
-        expect(grouped.transportMode).toBe('drive');
+        expect(grouped.transportMode).toBe('Snorkel');
         expect(grouped.points).toHaveLength(2);
     });
 });

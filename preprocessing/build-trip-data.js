@@ -267,14 +267,10 @@ const geojson = buildGeoJSON({ tracks: grouped, waypoints: allWaypoints, tripNam
 
 // `featureSource[i]` maps validator featureIndex → input filename (relative to
 // inputDir, forward slashes). Mirrors buildGeoJSON's feature ordering: tracks
-// sorted by day (flight-prefix stripped for sort key) then waypoints. Built
-// here rather than in output.js so source-file knowledge stays inside the
-// preprocessing entry point — buildGeoJSON's contract is "geojson only".
-const sortedGrouped = [...grouped].sort((a, b) => {
-    const keyA = a.day.match(/^flight-(\d{4}-\d{2}-\d{2})/)?.[1] ?? a.day;
-    const keyB = b.day.match(/^flight-(\d{4}-\d{2}-\d{2})/)?.[1] ?? b.day;
-    return keyA.localeCompare(keyB);
-});
+// sorted by day, then waypoints. Built here rather than in output.js so
+// source-file knowledge stays inside the preprocessing entry point —
+// buildGeoJSON's contract is "geojson only".
+const sortedGrouped = [...grouped].sort((a, b) => a.day.localeCompare(b.day));
 const featureSource = [
     ...sortedGrouped.map(t => relative(inputDir, t.sourceFile).replace(/\\/g, '/')),
     ...allWaypoints.map(() => null),

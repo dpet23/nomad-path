@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildColourExpression, getColourStops, TRANSPORT_MODE_COLOURS } from './ColorRamps';
+import {
+    assignTransportModeColours,
+    buildColourExpression,
+    getColourStops,
+    TRANSPORT_MODE_NONE_COLOUR,
+    TRANSPORT_MODE_PALETTE,
+} from './ColorRamps';
 
 // ---------------------------------------------------------------------------
 // buildColourExpression
@@ -23,10 +29,31 @@ describe('buildColourExpression', () => {
         expect((result as unknown[])[0]).toBe('interpolate-hcl');
     });
 
-    it('returns a match expression for transportMode', () => {
-        const result = buildColourExpression('transportMode', ranges, 0);
-        expect(Array.isArray(result)).toBe(true);
-        expect((result as unknown[])[0]).toBe('match');
+    it('returns a match expression for transportMode, one branch per mode', () => {
+        const colours = assignTransportModeColours(['Driving', 'Snorkel']);
+        const result = buildColourExpression('transportMode', ranges, 0, colours) as unknown[];
+        expect(result[0]).toBe('match');
+        expect(result[1]).toEqual(['get', 'transportMode']);
+        // ['match', input, 'Driving', c1, 'Snorkel', c2, fallback]
+        expect(result.slice(2)).toEqual([
+            'Driving',
+            colours.get('Driving'),
+            'Snorkel',
+            colours.get('Snorkel'),
+            TRANSPORT_MODE_NONE_COLOUR,
+        ]);
+    });
+
+    it('paints verbatim mode strings, including case variants, as separate branches', () => {
+        const colours = assignTransportModeColours(['Walking', 'walking']);
+        const result = buildColourExpression('transportMode', ranges, 0, colours) as unknown[];
+        expect(result).toContain('Walking');
+        expect(result).toContain('walking');
+    });
+
+    it('returns a flat no-mode colour when no track declares a mode', () => {
+        // A `match` with no branches is not a valid MapLibre expression.
+        expect(buildColourExpression('transportMode', ranges, 0, new Map())).toBe(TRANSPORT_MODE_NONE_COLOUR);
     });
 
     it('returns a fallback colour when speed range is absent', () => {
@@ -70,21 +97,57 @@ describe('buildColourExpression', () => {
 });
 
 // ---------------------------------------------------------------------------
-// TRANSPORT_MODE_COLOURS
+// Transport mode palette
 // ---------------------------------------------------------------------------
 
-describe('TRANSPORT_MODE_COLOURS', () => {
-    it('covers the core transport modes', () => {
-        expect(TRANSPORT_MODE_COLOURS).toHaveProperty('walk');
-        expect(TRANSPORT_MODE_COLOURS).toHaveProperty('drive');
-        expect(TRANSPORT_MODE_COLOURS).toHaveProperty('flight');
-        expect(TRANSPORT_MODE_COLOURS).toHaveProperty('boat');
-    });
-
-    it('all values are hex colour strings', () => {
-        for (const colour of Object.values(TRANSPORT_MODE_COLOURS)) {
+describe('TRANSPORT_MODE_PALETTE', () => {
+    it('all slots are hex colour strings', () => {
+        for (const colour of TRANSPORT_MODE_PALETTE) {
             expect(colour).toMatch(/^#[0-9a-fA-F]{6}$/);
         }
+    });
+
+    it('has no duplicate slots', () => {
+        expect(new Set(TRANSPORT_MODE_PALETTE).size).toBe(TRANSPORT_MODE_PALETTE.length);
+    });
+
+    it('does not reuse the no-mode colour', () => {
+        expect(TRANSPORT_MODE_PALETTE).not.toContain(TRANSPORT_MODE_NONE_COLOUR);
+    });
+});
+
+describe('assignTransportModeColours', () => {
+    it('hands out palette slots in sorted mode order', () => {
+        const colours = assignTransportModeColours(['Walking', 'Driving']);
+        expect(colours.get('Driving')).toBe(TRANSPORT_MODE_PALETTE[0]);
+        expect(colours.get('Walking')).toBe(TRANSPORT_MODE_PALETTE[1]);
+    });
+
+    it('is independent of input order', () => {
+        const a = assignTransportModeColours(['Walking', 'Driving', 'Snorkel']);
+        const b = assignTransportModeColours(['Snorkel', 'Walking', 'Driving']);
+        expect([...a]).toEqual([...b]);
+    });
+
+    it('treats case variants as distinct modes with distinct colours', () => {
+        const colours = assignTransportModeColours(['Walking', 'walking']);
+        expect(colours.size).toBe(2);
+        expect(colours.get('Walking')).not.toBe(colours.get('walking'));
+    });
+
+    it('collapses duplicate modes', () => {
+        expect(assignTransportModeColours(['Driving', 'Driving']).size).toBe(1);
+    });
+
+    it('wraps the palette when there are more modes than slots', () => {
+        const modes = Array.from({ length: TRANSPORT_MODE_PALETTE.length + 1 }, (_, i) => String(i).padStart(3, '0'));
+        const colours = assignTransportModeColours(modes);
+        expect(colours.size).toBe(modes.length);
+        expect(colours.get(modes[modes.length - 1])).toBe(TRANSPORT_MODE_PALETTE[0]);
+    });
+
+    it('returns an empty map for no modes', () => {
+        expect(assignTransportModeColours([]).size).toBe(0);
     });
 });
 
@@ -154,8 +217,7 @@ describe('getColourStops', () => {
         expect(stops.find(s => s[0] === 1.0)?.[1]).toBe(mapColourAt(360));
     });
 
-    it('returns one stop per transport mode', () => {
-        const stops = getColourStops('transportMode', ranges, 0);
-        expect(stops.length).toBe(Object.keys(TRANSPORT_MODE_COLOURS).length);
+    it('returns no stops for transportMode — it has no gradient', () => {
+        expect(getColourStops('transportMode', ranges, 0)).toEqual([]);
     });
 });

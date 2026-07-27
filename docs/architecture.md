@@ -90,14 +90,14 @@ All colour expressions are MapLibre `line-color` paint property expressions. The
 | Attribute | Expression type | Notes |
 |-----------|----------------|-------|
 | `day` | `interpolate-hcl` | Red (hue 0) → Violet (hue 270) across the actual number of days. Single-day trips use flat red. |
-| `transportMode` | `match` | Fixed per-mode colours from `TRANSPORT_MODE_COLOURS` |
+| `transportMode` | `match` | One branch per mode present in the data, coloured from `TRANSPORT_MODE_PALETTE`. Falls through to a neutral colour for tracks with no mode. |
 | `speed` | `case` + `interpolate` | Green → Yellow → Red. Grey for null (no speed data). |
 | `elevation` | `case` + `interpolate` | Dark green → Yellow → White. Grey for null (no elevation). |
 | `sunAngle` | `case` + `interpolate` | Night blue → Orange (sunrise/sunset) → Noon yellow. Grey for null (no timestamp). |
 
 `sunAngle` is a **solar day angle (0–360°)** computed by the preprocessor: 0 = solar midnight, 90 = sunrise, 180 = solar noon, 270 = sunset. The paint expression interpolates directly over this 0–360 range. Points without timestamps get `null`.
 
-The `TRANSPORT_MODE_COLOURS` record is exported from the library so UI components can display matching colour swatches without hardcoding.
+A transport mode is the verbatim activity string from the source file, so the library cannot hold a fixed mode-to-colour table. `assignTransportModeColours()` hands out `TRANSPORT_MODE_PALETTE` slots in sorted mode order, computed once in `addLayers` from **all** loaded tracks — not the visible ones, so toggling a track never repaints the others. `LayerManager.transportModeColours` exposes the result to the UI so legend swatches and track rows match the map.
 
 
 ---

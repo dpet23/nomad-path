@@ -87,12 +87,12 @@ describe('logDebugEvent', () => {
         }
     });
 
-    it('emits [watch] <event> <path> when NOMADPATH_WATCH_DEBUG is set', () => {
+    it('emits [debug] <event> <path> when NOMADPATH_WATCH_DEBUG is set', () => {
         const prev = process.env.NOMADPATH_WATCH_DEBUG;
         process.env.NOMADPATH_WATCH_DEBUG = '1';
         try {
             const line = captureLog(() => logDebugEvent('add', '/some/path'));
-            expect(line).toBe('[watch] add /some/path');
+            expect(line).toBe('[debug] add /some/path');
         } finally {
             if (prev === undefined) delete process.env.NOMADPATH_WATCH_DEBUG;
             else process.env.NOMADPATH_WATCH_DEBUG = prev;
