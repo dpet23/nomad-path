@@ -21,13 +21,21 @@
     cursor: default;
 }
 
-/* Bottom-left of the map area. The profiling panel owns top-centre and the
-   map controls own the corners on the right, so this sits clear of both and
-   can grow upward as lines are appended. */
+/* `display: flex` on a class beats the [hidden] attribute's built-in
+   `display: none`, so hiding the panel would set the property and change
+   nothing on screen. Restore it explicitly. */
+.np-build[hidden] {
+    display: none;
+}
+
+/* Top-centre under the toolbar — the same anchor profiling-widget.css uses.
+   The horizontal centre is clear of MapLibre's corner controls, so no
+   per-corner pixel offsets are needed. */
 .np-build {
     position: absolute;
-    bottom: 10px;
-    left: 10px;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
     z-index: 10;
     display: flex;
     flex-direction: column;
@@ -126,6 +134,11 @@
 
 .np-build__line--error {
     color: #ff9aa2;
+}
+
+/* Same trap as .np-build above: display:flex would override [hidden]. */
+.np-build__actions[hidden] {
+    display: none;
 }
 
 .np-build__actions {
