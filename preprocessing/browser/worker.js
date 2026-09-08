@@ -91,9 +91,11 @@ self.onmessage = (event) => {
 
         let isIgnored;
         try {
-            // The matcher takes absolute paths and an input root; here paths
-            // are already relative, so '' as the root makes relative() a no-op.
-            isIgnored = buildIgnoreMatcher(rawIgnore, '');
+            // null root: a File only ever knows its path relative to the pick,
+            // so there is nothing to make it relative TO. Passing '' instead
+            // would route through path.resolve → process.cwd(), which does not
+            // exist in a worker.
+            isIgnored = buildIgnoreMatcher(rawIgnore, null);
         } catch (err) {
             return fail('Config', `${CONFIG_FILE}: ${err.message}`);
         }
