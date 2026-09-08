@@ -1,5 +1,26 @@
 /* Styles for the demo-only build widget (build-widget.js). */
 
+/* Matches .np-prof__toggle so the two toolbar toggles look alike.
+   No `margin-left: auto` here: .np-prof__toggle already claims one to sit
+   hard right, and a second auto margin would SPLIT the free space, stranding
+   Profiling mid-toolbar. Build… is mounted before Profiling and so leads it
+   on the right-hand group; DOM order is enough, no `order` needed (which
+   would also have to outrank the <h1>, dragging the title out of place). */
+.np-build__toggle {
+    padding: 4px 12px;
+    font: inherit;
+    font-size: 0.82rem;
+    color: #eee;
+    background: #2d2d4a;
+    border: 1px solid #44446a;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.np-build__toggle:hover {
+    background: #3a3a5c;
+}
+
 .np-build__btn {
     padding: 4px 12px;
     font: inherit;
@@ -65,7 +86,7 @@
     color: #9a9ac0;
 }
 
-/* Pushed to the right of the title, left of the close button. */
+/* Pushed hard right of the title. */
 .np-build__elapsed {
     margin-left: auto;
     font-variant-numeric: tabular-nums;
@@ -73,19 +94,25 @@
     color: #9a9ac0;
 }
 
-.np-build__close {
-    padding: 0 4px;
-    font: inherit;
-    font-size: 1rem;
-    line-height: 1;
-    color: #9a9ac0;
-    background: none;
-    border: none;
-    cursor: pointer;
+/* Same trap as .np-build: a display rule would override [hidden]. */
+.np-build__pickers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
 }
 
-.np-build__close:hover {
-    color: #eee;
+.np-build__cancel[hidden] {
+    display: none;
+}
+
+.np-build__cancel {
+    color: #ff9aa2;
+    border-color: #6b3f45;
+    background: #40242a;
+}
+
+.np-build__cancel:hover {
+    background: #552f36;
 }
 
 .np-build__spinner {
@@ -112,9 +139,11 @@
     }
 }
 
+/* No display rule here, so the [hidden] attribute works natively — unlike
+   the flex containers above, which need it restoring. */
 .np-build__log {
     list-style: none;
-    margin: 0;
+    margin: 8px 0 0;
     padding: 0;
     max-height: 30vh;
     overflow-y: auto;

@@ -18,11 +18,18 @@
 //
 // Styling lives in the sibling `build-widget.css` (linked by index.html).
 
+import { closeOtherPanels, PANEL_CLASS } from './panels.js';
+
 const WORKER_URL = '../dist/preprocessing-worker.js';
 
 /**
- * Mount the build widget: folder/file pickers in the toolbar, and a log panel
- * that reports progress, errors, and the finished build.
+ * Mount the build widget: a "Build…" toggle in the toolbar, and a panel
+ * holding the pickers, the progress log, and the finished build's download.
+ *
+ * The toggle follows profiling-widget.js — one button that opens and closes,
+ * carrying aria-expanded — so both demo panels behave the same way. Closing
+ * therefore has NO side effect on a running build; cancelling is its own
+ * button, shown only while a build is in flight.
  *
  * @param {HTMLElement} toolbarEl - the demo toolbar to mount into.
  * @param {object} handlers
@@ -47,28 +54,23 @@ export function mountBuildWidget(toolbarEl, { onBuilt }) {
     fileInput.multiple = true;
     fileInput.accept = '.gpx,.kml';
 
-    const folderBtn = makeButton('Open folder…', () => folderInput.click());
-    const fileBtn = makeButton('Open files…', () => fileInput.click());
-
-    // Reopens the last build's panel — the download link lives inside it, so
-    // without this, closing the panel would strand the built file.
-    const showBtn = makeButton('Build log', () => {
-        panel.hidden = false;
-    });
-    showBtn.hidden = true;
-
     // --- panel ----------------------------------------------------------
     const panel = document.createElement('div');
-    panel.className = 'np-build';
+    panel.className = `np-build ${PANEL_CLASS}`;
+    panel.id = 'np-build-panel';
     panel.hidden = true;
     panel.innerHTML =
         '<div class="np-build__head">' +
         '<span class="np-build__spinner" hidden></span>' +
         '<h2 class="np-build__title">Build</h2>' +
         '<span class="np-build__elapsed"></span>' +
-        '<button type="button" class="np-build__close" aria-label="Close">×</button>' +
         '</div>' +
-        '<ul class="np-build__log"></ul>' +
+        '<div class="np-build__pickers">' +
+        '<button type="button" class="np-build__btn np-build__pick-folder">Open folder…</button>' +
+        '<button type="button" class="np-build__btn np-build__pick-files">Open files…</button>' +
+        '<button type="button" class="np-build__btn np-build__cancel" hidden>Cancel</button>' +
+        '</div>' +
+        '<ul class="np-build__log" hidden></ul>' +
         '<div class="np-build__actions" hidden>' +
         '<a class="np-build__btn np-build__download" download="trip-data.geojson">Download</a>' +
         '</div>';
@@ -76,13 +78,31 @@ export function mountBuildWidget(toolbarEl, { onBuilt }) {
     const log = panel.querySelector('.np-build__log');
     const spinner = panel.querySelector('.np-build__spinner');
     const elapsedEl = panel.querySelector('.np-build__elapsed');
-    const closeBtn = panel.querySelector('.np-build__close');
     const actions = panel.querySelector('.np-build__actions');
     const download = panel.querySelector('.np-build__download');
+    const folderBtn = panel.querySelector('.np-build__pick-folder');
+    const fileBtn = panel.querySelector('.np-build__pick-files');
+    const cancelBtn = panel.querySelector('.np-build__cancel');
 
-    // Mount the panel in the positioned #stage, as profiling-widget.js does,
-    // so its anchor sits under the toolbar rather than over it.
-    toolbarEl.append(folderInput, fileInput, folderBtn, fileBtn, showBtn);
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'np-build__toggle';
+    toggle.textContent = 'Build…';
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.setAttribute('aria-controls', panel.id);
+    toggle.addEventListener('click', () => {
+        const opening = panel.hidden;
+        // Both demo panels share the top-centre anchor, so opening one closes
+        // any other. `.np-panel` is the marker the widgets agree on; each
+        // still owns its own toggle state via aria-expanded.
+        if (opening) closeOtherPanels(panel);
+        panel.hidden = !opening;
+        toggle.setAttribute('aria-expanded', String(opening));
+    });
+
+    toolbarEl.append(folderInput, fileInput, toggle);
+    // Mount the panel in the positioned #stage (the map area below the
+    // toolbar) so its top-centre anchor sits under the toolbar, not over it.
     (document.getElementById('stage') ?? document.body).appendChild(panel);
 
     /** The worker of the build currently running, or null when idle. */
@@ -92,15 +112,9 @@ export function mountBuildWidget(toolbarEl, { onBuilt }) {
     let timerId = null;
     let startedAt = 0;
 
-    closeBtn.addEventListener('click', () => {
-        // Closing cancels a running build for real — terminate() stops the
-        // worker thread wherever it is. When the build has already finished
-        // there is nothing to cancel, so the map and the download it produced
-        // are left exactly as they are.
-        cancel();
-        panel.hidden = true;
-        showBtn.hidden = false;
-    });
+    folderBtn.addEventListener('click', () => folderInput.click());
+    fileBtn.addEventListener('click', () => fileInput.click());
+    cancelBtn.addEventListener('click', () => cancel());
 
     folderInput.addEventListener('change', () => {
         run([...folderInput.files]);
@@ -129,7 +143,6 @@ export function mountBuildWidget(toolbarEl, { onBuilt }) {
         const tripName = titleCase(root ?? 'Trip');
 
         resetPanel();
-        panel.hidden = false;
         append(`Building ${tripName} — ${files.length} file${files.length === 1 ? '' : 's'}…`);
         setRunning(true);
 
@@ -198,11 +211,13 @@ export function mountBuildWidget(toolbarEl, { onBuilt }) {
         li.className = 'np-build__line' + (kind ? ` np-build__line--${kind}` : '');
         li.textContent = text;
         log.appendChild(li);
+        log.hidden = false;
         log.scrollTop = log.scrollHeight;
     }
 
     function resetPanel() {
         log.replaceChildren();
+        log.hidden = true;
         actions.hidden = true;
         elapsedEl.textContent = '';
     }
@@ -210,6 +225,7 @@ export function mountBuildWidget(toolbarEl, { onBuilt }) {
     /** @param {boolean} running */
     function setRunning(running) {
         spinner.hidden = !running;
+        cancelBtn.hidden = !running;
         folderBtn.disabled = running;
         fileBtn.disabled = running;
 
@@ -235,20 +251,6 @@ export function mountBuildWidget(toolbarEl, { onBuilt }) {
         download.href = downloadUrl;
         actions.hidden = false;
     }
-}
-
-/**
- * @param {string} label
- * @param {() => void} onClick
- * @returns {HTMLButtonElement}
- */
-function makeButton(label, onClick) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'np-build__btn';
-    btn.textContent = label;
-    btn.addEventListener('click', onClick);
-    return btn;
 }
 
 /**
