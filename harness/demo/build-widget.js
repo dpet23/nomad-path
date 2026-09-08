@@ -18,7 +18,7 @@
 //
 // Styling lives in the sibling `build-widget.css` (linked by index.html).
 
-import { closeOtherPanels, PANEL_CLASS } from './panels.js';
+import { closeOtherPanels, registerPanel } from './panels.js';
 
 const WORKER_URL = '../dist/preprocessing-worker.js';
 
@@ -56,7 +56,7 @@ export function mountBuildWidget(toolbarEl, { onBuilt }) {
 
     // --- panel ----------------------------------------------------------
     const panel = document.createElement('div');
-    panel.className = `np-build ${PANEL_CLASS}`;
+    panel.className = 'np-build';
     panel.id = 'np-build-panel';
     panel.hidden = true;
     panel.innerHTML =
@@ -90,11 +90,11 @@ export function mountBuildWidget(toolbarEl, { onBuilt }) {
     toggle.textContent = 'Build…';
     toggle.setAttribute('aria-expanded', 'false');
     toggle.setAttribute('aria-controls', panel.id);
+    registerPanel(panel, toggle);
     toggle.addEventListener('click', () => {
         const opening = panel.hidden;
         // Both demo panels share the top-centre anchor, so opening one closes
-        // any other. `.np-panel` is the marker the widgets agree on; each
-        // still owns its own toggle state via aria-expanded.
+        // the other (see panels.js).
         if (opening) closeOtherPanels(panel);
         panel.hidden = !opening;
         toggle.setAttribute('aria-expanded', String(opening));

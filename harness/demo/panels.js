@@ -5,26 +5,37 @@
 // That means only one can usefully be open at a time, so opening one closes
 // the others.
 //
-// The widgets stay independent: they agree on a marker class and this helper
-// rather than knowing about each other, so a third panel needs no edits here
-// or in the existing widgets.
+// Registration is explicit rather than a document query. An earlier version
+// selected `.np-panel`, which is the LIBRARY's BasePanel class — every legend
+// extends it — so opening a demo panel hid the track, attribute and POI
+// legends with no way to get them back. A registry can only ever close panels
+// that opted in, so the harness cannot reach into library UI by accident.
 
-/** Marker class every top-centre demo panel carries. */
-export const PANEL_CLASS = 'np-panel';
+/** @type {Set<{panel: HTMLElement, toggle: HTMLElement}>} */
+const registered = new Set();
 
 /**
- * Hide every registered panel except `keep`, and sync the aria-expanded of
- * whichever toggle controls it.
+ * Register a demo panel and its toolbar toggle for mutual exclusion.
+ *
+ * @param {HTMLElement} panel  - the panel element, hidden via the `hidden` attribute.
+ * @param {HTMLElement} toggle - the toolbar button controlling it.
+ * @returns {void}
+ */
+export function registerPanel(panel, toggle) {
+    registered.add({ panel, toggle });
+}
+
+/**
+ * Hide every registered panel except `keep`, keeping each toggle's
+ * aria-expanded truthful.
  *
  * @param {HTMLElement} keep - the panel being opened.
  * @returns {void}
  */
 export function closeOtherPanels(keep) {
-    for (const el of document.querySelectorAll(`.${PANEL_CLASS}`)) {
-        if (el === keep || el.hidden) continue;
-        el.hidden = true;
-        // The toggle is linked by aria-controls so its label stays truthful.
-        const toggle = document.querySelector(`[aria-controls="${el.id}"]`);
-        toggle?.setAttribute('aria-expanded', 'false');
+    for (const { panel, toggle } of registered) {
+        if (panel === keep || panel.hidden) continue;
+        panel.hidden = true;
+        toggle.setAttribute('aria-expanded', 'false');
     }
 }
