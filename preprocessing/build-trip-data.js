@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'fs';
-import { extname, join, relative, dirname, basename } from 'path';
+import { join, relative, dirname, basename } from 'path';
 import { fileURLToPath } from 'url';
 import { parseArgs } from 'util';
 
@@ -9,13 +9,10 @@ import { parse as parseYAML } from 'yaml';
 import { validate } from '../dist/contract.js';
 
 import { CONFIG_FILE, OUTPUT_FILE, configPath } from './lib/config.js';
-import { parseFile } from './lib/parsers.js';
-import { enrichTrack } from './lib/enrichment.js';
-import { groupTracks } from './lib/grouping.js';
 import { buildIgnoreMatcher } from './lib/ignore.js';
 import { logBuildStart, logFail, logOK, logDebugEvent } from './lib/log.js';
-import { buildGeoJSON } from './lib/output.js';
 import { expandPath } from './lib/paths.js';
+import { runPipeline } from './lib/pipeline.js';
 
 // ---------------------------------------------------------------------------
 // Args
@@ -163,11 +160,10 @@ try {
  * nomadpath.yaml entry specifies `hidden: true`.
  *
  * @param {import('./lib/enrichment.js').EnrichedTrack} track
- * @param {string} filePath
+ * @param {string} rel - path relative to inputDir, forward slashes
  * @returns {import('./lib/enrichment.js').EnrichedTrack & { group: string|null, hidden: boolean, excludeFromAutoBounds: boolean }}
  */
-function augmentTrack(track, filePath) {
-    const rel = relative(inputDir, filePath).replace(/\\/g, '/');
+function augmentTrack(track, rel) {
     const firstComponent = rel.split('/')[0];
     // Use statSync to reliably distinguish directory names from filenames — dot-based
     // heuristics fail for folder names like "0. Australia".
@@ -179,7 +175,7 @@ function augmentTrack(track, filePath) {
     const hidden = cfg.hidden === true;
     const excludeFromAutoBounds = cfg.excludeFromAutoBounds ?? false;
 
-    return { ...track, group: group ?? null, hidden, excludeFromAutoBounds };
+    return { ...track, relPath: rel, group: group ?? null, hidden, excludeFromAutoBounds };
 }
 
 // ---------------------------------------------------------------------------
@@ -236,45 +232,32 @@ const startNs = process.hrtime.bigint();
 
 const allFiles = collectFiles(inputDir);
 
-const allTracks = [];
-const allWaypoints = [];
-/** Map<lowercase-extension-or-'no-ext', count> for the skip breakdown in the [OK] line. */
-const skippedByExt = new Map();
+/** Path relative to inputDir, forward slashes — what tracks record and what
+ * validator failures are reported against. */
+const relPath = filePath => relative(inputDir, filePath).replace(/\\/g, '/');
 
-for (const filePath of allFiles) {
-    try {
-        const { tracks, waypoints } = parseFile(filePath);
-        allTracks.push(...tracks.map(t => augmentTrack(enrichTrack(t), filePath)));
-        allWaypoints.push(...waypoints);
-    } catch (err) {
-        if (err.message?.startsWith('Unsupported file format')) {
-            const ext = extname(filePath).toLowerCase() || 'no-ext';
-            skippedByExt.set(ext, (skippedByExt.get(ext) ?? 0) + 1);
-            logDebugEvent('unsupported', filePath);
-        } else {
-            // Real parse failure — surface it with context and abort
-            failExit('Parse', `${relative(inputDir, filePath).replace(/\\/g, '/')}: ${err.message}`);
-        }
+// The parse → enrich → group → GeoJSON middle is shared with the browser
+// build (see lib/pipeline.js); only discovery, config, validation and
+// writing are CLI-specific and stay here.
+let pipeline;
+try {
+    pipeline = runPipeline({
+        sources: allFiles,
+        relPath,
+        augment: augmentTrack,
+        tripName,
+        poiCategoryConfig,
+        onUnsupported: filePath => logDebugEvent('unsupported', filePath),
+    });
+} catch (err) {
+    if (err.code === 'NO_TRACKS') {
+        failExit('Empty', `${inputDir}: no tracks found (directory contains no parseable GPX or KML files)`);
     }
+    // Real parse failure — already prefixed with the file's relative path.
+    failExit('Parse', err.message);
 }
 
-if (allTracks.length === 0) {
-    failExit('Empty', `${inputDir}: no tracks found (directory contains no parseable GPX or KML files)`);
-}
-
-const grouped = groupTracks(allTracks);
-const geojson = buildGeoJSON({ tracks: grouped, waypoints: allWaypoints, tripName, poiCategoryConfig });
-
-// `featureSource[i]` maps validator featureIndex → input filename (relative to
-// inputDir, forward slashes). Mirrors buildGeoJSON's feature ordering: tracks
-// sorted by day, then waypoints. Built here rather than in output.js so
-// source-file knowledge stays inside the preprocessing entry point —
-// buildGeoJSON's contract is "geojson only".
-const sortedGrouped = [...grouped].sort((a, b) => a.day.localeCompare(b.day));
-const featureSource = [
-    ...sortedGrouped.map(t => relative(inputDir, t.sourceFile).replace(/\\/g, '/')),
-    ...allWaypoints.map(() => null),
-];
+const { geojson, featureSource, skippedByExt } = pipeline;
 
 // Validate against the capability contract before writing. Failures route
 // through failExit so the output file is never left in an invalid state.
