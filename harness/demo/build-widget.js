@@ -8,27 +8,29 @@
 // it there is what lets preprocessing/lib/* stay synchronous and shared with
 // the Node CLI rather than forking into an async browser copy.
 //
+// It also makes cancellation real: worker.terminate() stops the thread
+// outright, mid-parse, with no cooperation needed from the pipeline. A build
+// running on the page thread could only be stopped at checkpoints we would
+// have to add.
+//
 // Lives in the harness, NOT the library: it consumes the worker's message
-// protocol and the library's public create/replace surface, so it ships with
-// nothing.
+// protocol and the library's public create surface, so it ships with nothing.
 //
 // Styling lives in the sibling `build-widget.css` (linked by index.html).
 
 const WORKER_URL = '../dist/preprocessing-worker.js';
 
 /**
- * Mount the build widget: folder/file pickers in the toolbar, plus a download
- * link for the built GeoJSON.
+ * Mount the build widget: folder/file pickers in the toolbar, and a log panel
+ * that reports progress, errors, and the finished build.
  *
  * @param {HTMLElement} toolbarEl - the demo toolbar to mount into.
  * @param {object} handlers
  * @param {(geojson: object, tripName: string) => Promise<void>} handlers.onBuilt -
  *   called with a validated FeatureCollection when a build succeeds.
- * @param {(msg: string, kind?: string) => void} handlers.onStatus -
- *   progress and error reporting, matching the demo's status toast.
  * @returns {void}
  */
-export function mountBuildWidget(toolbarEl, { onBuilt, onStatus }) {
+export function mountBuildWidget(toolbarEl, { onBuilt }) {
     // `webkitdirectory` is the only folder-picking API available on Android
     // Chrome — showDirectoryPicker is desktop-Chromium only, and drag-and-drop
     // of folders does not exist on mobile. Despite the vendor prefix it is
@@ -48,19 +50,67 @@ export function mountBuildWidget(toolbarEl, { onBuilt, onStatus }) {
     const folderBtn = makeButton('Open folder…', () => folderInput.click());
     const fileBtn = makeButton('Open files…', () => fileInput.click());
 
-    // Download of the built result. An object URL rather than a data: URI so
-    // a large trip does not have to fit in a URL.
-    const download = document.createElement('a');
-    download.className = 'np-build__btn np-build__download';
-    download.textContent = 'Download';
-    download.download = 'trip-data.geojson';
-    download.hidden = true;
-    let downloadUrl;
+    // Reopens the last build's panel — the download link lives inside it, so
+    // without this, closing the panel would strand the built file.
+    const showBtn = makeButton('Build log', () => {
+        panel.hidden = false;
+    });
+    showBtn.hidden = true;
 
-    folderInput.addEventListener('change', () => run([...folderInput.files]));
-    fileInput.addEventListener('change', () => run([...fileInput.files]));
+    // --- panel ----------------------------------------------------------
+    const panel = document.createElement('div');
+    panel.className = 'np-build';
+    panel.hidden = true;
+    panel.innerHTML =
+        '<div class="np-build__head">' +
+        '<span class="np-build__spinner" hidden></span>' +
+        '<h2 class="np-build__title">Build</h2>' +
+        '<span class="np-build__elapsed"></span>' +
+        '<button type="button" class="np-build__close" aria-label="Close">×</button>' +
+        '</div>' +
+        '<ul class="np-build__log"></ul>' +
+        '<div class="np-build__actions" hidden>' +
+        '<a class="np-build__btn np-build__download" download="trip-data.geojson">Download</a>' +
+        '</div>';
 
-    toolbarEl.append(folderInput, fileInput, folderBtn, fileBtn, download);
+    const log = panel.querySelector('.np-build__log');
+    const spinner = panel.querySelector('.np-build__spinner');
+    const elapsedEl = panel.querySelector('.np-build__elapsed');
+    const closeBtn = panel.querySelector('.np-build__close');
+    const actions = panel.querySelector('.np-build__actions');
+    const download = panel.querySelector('.np-build__download');
+
+    // Mount the panel in the positioned #stage, as profiling-widget.js does,
+    // so its anchor sits under the toolbar rather than over it.
+    toolbarEl.append(folderInput, fileInput, folderBtn, fileBtn, showBtn);
+    (document.getElementById('stage') ?? document.body).appendChild(panel);
+
+    /** The worker of the build currently running, or null when idle. */
+    let activeWorker = null;
+    /** Object URL backing the download link; revoked before being replaced. */
+    let downloadUrl = null;
+    let timerId = null;
+    let startedAt = 0;
+
+    closeBtn.addEventListener('click', () => {
+        // Closing cancels a running build for real — terminate() stops the
+        // worker thread wherever it is. When the build has already finished
+        // there is nothing to cancel, so the map and the download it produced
+        // are left exactly as they are.
+        cancel();
+        panel.hidden = true;
+        showBtn.hidden = false;
+    });
+
+    folderInput.addEventListener('change', () => {
+        run([...folderInput.files]);
+        // Reset so picking the SAME folder again still fires a change event.
+        folderInput.value = '';
+    });
+    fileInput.addEventListener('change', () => {
+        run([...fileInput.files]);
+        fileInput.value = '';
+    });
 
     /**
      * Build the picked files, then hand the result to the demo.
@@ -70,52 +120,110 @@ export function mountBuildWidget(toolbarEl, { onBuilt, onStatus }) {
     function run(files) {
         if (files.length === 0) return;
 
+        // A pick while a build is running replaces it rather than racing it.
+        cancel();
+
         // The trip name the CLI derives from the input directory's parent; in
         // the browser the picked folder itself is the closest equivalent.
-        const first = files[0];
-        const root = first.webkitRelativePath?.split('/')[0];
+        const root = files[0].webkitRelativePath?.split('/')[0];
         const tripName = titleCase(root ?? 'Trip');
 
-        setBusy(true);
-        onStatus(`Building ${files.length} file${files.length === 1 ? '' : 's'}…`);
+        resetPanel();
+        panel.hidden = false;
+        append(`Building ${tripName} — ${files.length} file${files.length === 1 ? '' : 's'}…`);
+        setRunning(true);
 
         // A fresh worker per build: the pipeline holds no state worth reusing,
-        // and a new one cannot inherit a wedged predecessor.
+        // and a new one cannot inherit a wedged or terminated predecessor.
         const worker = new Worker(new URL(WORKER_URL, import.meta.url), { type: 'module' });
+        activeWorker = worker;
 
         worker.onmessage = async (event) => {
+            // Ignore anything from a worker we already cancelled or replaced.
+            if (activeWorker !== worker) return;
             worker.terminate();
-            const msg = event.data;
+            activeWorker = null;
+            setRunning(false);
 
+            const msg = event.data;
             if (!msg.ok) {
                 // Mirrors the CLI's [FAIL] categories.
-                onStatus(`${msg.kind}: ${msg.detail}`, 'error');
-                setBusy(false);
+                append(`${msg.kind}: ${msg.detail}`, 'error');
                 return;
             }
 
+            append(summarise(msg.stats), 'ok');
             offerDownload(msg.geojson);
+
             try {
+                append('Rendering…');
                 await onBuilt(msg.geojson, tripName);
-                onStatus(summarise(msg.stats));
+                append('Done — the map is showing this build.', 'ok');
             } catch (err) {
-                onStatus(`Render failed: ${err.message}`, 'error');
+                append(`Render failed: ${err.message}`, 'error');
             }
-            setBusy(false);
         };
 
         worker.onerror = (err) => {
+            if (activeWorker !== worker) return;
             worker.terminate();
+            activeWorker = null;
+            setRunning(false);
             // A worker that fails to load reports an opaque event, so name the
             // likely cause rather than showing an empty message.
-            onStatus(
+            append(
                 `Worker failed: ${err.message || 'could not load the preprocessing worker'}`,
                 'error',
             );
-            setBusy(false);
         };
 
         worker.postMessage({ files, tripName });
+    }
+
+    /** Stop any running build. Safe to call when idle. */
+    function cancel() {
+        if (!activeWorker) return;
+        activeWorker.terminate();
+        activeWorker = null;
+        setRunning(false);
+        append('Cancelled.', 'error');
+    }
+
+    /**
+     * @param {string} text
+     * @param {'ok'|'error'} [kind]
+     */
+    function append(text, kind) {
+        const li = document.createElement('li');
+        li.className = 'np-build__line' + (kind ? ` np-build__line--${kind}` : '');
+        li.textContent = text;
+        log.appendChild(li);
+        log.scrollTop = log.scrollHeight;
+    }
+
+    function resetPanel() {
+        log.replaceChildren();
+        actions.hidden = true;
+        elapsedEl.textContent = '';
+    }
+
+    /** @param {boolean} running */
+    function setRunning(running) {
+        spinner.hidden = !running;
+        folderBtn.disabled = running;
+        fileBtn.disabled = running;
+
+        clearInterval(timerId);
+        timerId = null;
+        if (running) {
+            startedAt = performance.now();
+            elapsedEl.textContent = '0.0s';
+            timerId = setInterval(() => {
+                elapsedEl.textContent = `${((performance.now() - startedAt) / 1000).toFixed(1)}s`;
+            }, 100);
+        } else if (startedAt) {
+            elapsedEl.textContent = `${((performance.now() - startedAt) / 1000).toFixed(1)}s`;
+        }
     }
 
     /** @param {object} geojson */
@@ -125,13 +233,7 @@ export function mountBuildWidget(toolbarEl, { onBuilt, onStatus }) {
             new Blob([JSON.stringify(geojson)], { type: 'application/geo+json' }),
         );
         download.href = downloadUrl;
-        download.hidden = false;
-    }
-
-    /** @param {boolean} busy */
-    function setBusy(busy) {
-        folderBtn.disabled = busy;
-        fileBtn.disabled = busy;
+        actions.hidden = false;
     }
 }
 
@@ -152,12 +254,18 @@ function makeButton(label, onClick) {
 /**
  * Summarise a finished build, echoing the shape of the CLI's [OK] line.
  *
- * @param {{trackCount: number, waypointCount: number, skipped: number}} stats
+ * @param {object} stats - geojson.metadata.stats plus a `skipped` count
  * @returns {string}
  */
 function summarise(stats) {
-    const parts = [`${stats.trackCount} tracks`];
+    const modes = Object.entries(stats.transportModes ?? {})
+        .sort((a, b) => b[1] - a[1])
+        .map(([mode, n]) => `${n} ${mode}`)
+        .join(', ');
+
+    const parts = [`${stats.trackCount} tracks${modes ? ` (${modes})` : ''}`];
     if (stats.waypointCount > 0) parts.push(`${stats.waypointCount} POI`);
+    if (stats.dateRange) parts.push(`${stats.dateRange.start} → ${stats.dateRange.end}`);
     if (stats.skipped > 0) parts.push(`${stats.skipped} skipped`);
     return parts.join(' | ');
 }

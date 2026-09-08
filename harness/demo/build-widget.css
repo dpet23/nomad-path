@@ -21,10 +21,119 @@
     cursor: default;
 }
 
-/* The profiling toggle claims `margin-left: auto` to sit at the far right.
-   The build buttons sit with the title on the left, so they need no pushing —
-   but the download appears later, and without this it would jump position as
-   it is revealed. */
+/* Bottom-left of the map area. The profiling panel owns top-centre and the
+   map controls own the corners on the right, so this sits clear of both and
+   can grow upward as lines are appended. */
+.np-build {
+    position: absolute;
+    bottom: 10px;
+    left: 10px;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    min-width: 280px;
+    max-width: min(520px, calc(100vw - 20px));
+    padding: 10px 12px;
+    font-size: 0.82rem;
+    color: #eee;
+    background: #1a1a2e;
+    border: 1px solid #44446a;
+    border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+
+.np-build__head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.np-build__title {
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #9a9ac0;
+}
+
+/* Pushed to the right of the title, left of the close button. */
+.np-build__elapsed {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+    font-size: 0.76rem;
+    color: #9a9ac0;
+}
+
+.np-build__close {
+    padding: 0 4px;
+    font: inherit;
+    font-size: 1rem;
+    line-height: 1;
+    color: #9a9ac0;
+    background: none;
+    border: none;
+    cursor: pointer;
+}
+
+.np-build__close:hover {
+    color: #eee;
+}
+
+.np-build__spinner {
+    width: 12px;
+    height: 12px;
+    border: 2px solid #44446a;
+    border-top-color: #8fb8ff;
+    border-radius: 50%;
+    animation: np-build-spin 0.7s linear infinite;
+}
+
+@keyframes np-build-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* Reduced motion: keep the running/idle distinction without the animation. */
+@media (prefers-reduced-motion: reduce) {
+    .np-build__spinner {
+        animation: none;
+        border-top-color: #8fb8ff;
+        opacity: 0.8;
+    }
+}
+
+.np-build__log {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 30vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.np-build__line {
+    padding: 2px 0;
+    line-height: 1.35;
+    /* Build lines carry long paths and filenames; wrap rather than clip. */
+    overflow-wrap: anywhere;
+}
+
+.np-build__line--ok {
+    color: #a8dcb8;
+}
+
+.np-build__line--error {
+    color: #ff9aa2;
+}
+
+.np-build__actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+}
+
 .np-build__download {
     color: #cfe9d4;
     border-color: #3f6b4d;

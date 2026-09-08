@@ -121,13 +121,14 @@ async function createMap(dataUrls) {
 
 let builtUrl;
 mountBuildWidget(toolbar, {
-    onStatus: (msg, kind) => show(msg, kind),
     onBuilt: async (geojson) => {
         if (builtUrl) URL.revokeObjectURL(builtUrl);
         builtUrl = URL.createObjectURL(
             new Blob([JSON.stringify(geojson)], { type: 'application/geo+json' }),
         );
         await createMap([builtUrl]);
+        // The build panel reports from here on; clear the load-time toast.
+        hide();
     },
 });
 
