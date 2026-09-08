@@ -34,8 +34,9 @@ Scripts prefixed with `_` are internal composition helpers — they exist only t
 |--------|-------------|
 | `build:lib` | Rollup bundle → `dist/nomad-path.js` + CSS |
 | `build:data` | Run preprocessing CLI: `npm run build:data -- -i <dir> [-o <file>] [-n <name>]` |
-| `build:demo` | `build:lib` + copy to `demo/dist/` (prepares demo without serving) |
-| `demo` | `build:demo` + `npx serve ./demo` (requires `demo/trip-data.geojson`) |
+| `build:preprocessing` | Bundle the preprocessing pipeline as a Web Worker → `dist/preprocessing-worker.js` (lets the demo build trip data in-browser) |
+| `build:demo` | `build:lib` + `build:preprocessing` + copy to `harness/demo/dist/` (prepares demo without serving) |
+| `demo` | `build:demo` + `npx serve ./harness/demo` (trip data optional — the demo can build its own from a picked folder) |
 | `watch` | `build:demo` + file watcher for incremental GPS builds |
 | `git:enable` | Configure a git repo so pushes trigger a rebuild (see `docs/preprocessing.md` → Git-triggered rebuilds) |
 | `lint` | ESLint |
