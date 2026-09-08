@@ -1,0 +1,36 @@
+/* Styles for the demo-only build widget (build-widget.js). */
+
+.np-build__btn {
+    padding: 4px 12px;
+    font: inherit;
+    font-size: 0.82rem;
+    color: #eee;
+    background: #2d2d4a;
+    border: 1px solid #44446a;
+    border-radius: 6px;
+    cursor: pointer;
+    text-decoration: none;
+}
+
+.np-build__btn:hover {
+    background: #3a3a5c;
+}
+
+.np-build__btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+/* The profiling toggle claims `margin-left: auto` to sit at the far right.
+   The build buttons sit with the title on the left, so they need no pushing —
+   but the download appears later, and without this it would jump position as
+   it is revealed. */
+.np-build__download {
+    color: #cfe9d4;
+    border-color: #3f6b4d;
+    background: #24402f;
+}
+
+.np-build__download:hover {
+    background: #2f5540;
+}
