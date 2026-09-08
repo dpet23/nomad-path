@@ -6,6 +6,58 @@ import { DOMParser } from '@xmldom/xmldom';
 
 const domParser = new DOMParser();
 
+// ---------------------------------------------------------------------------
+// Source files
+// ---------------------------------------------------------------------------
+
+/**
+ * A file to parse: either a filesystem path (Node CLI) or a `File` object
+ * (browser, from an <input type="file"> pick).
+ *
+ * Both carry the same two things this module needs — a name to slice an
+ * extension off and label tracks with, and the text inside. They differ only
+ * in how you ask for them, so `sourceName` and `sourceText` below are the
+ * only two places that care which one arrived.
+ *
+ * @typedef {string | File} Source
+ */
+
+/**
+ * The name of a source, for extension dispatch and track labelling.
+ *
+ * A `File` never has a directory component, so `basename`/`extname` applied
+ * to `.name` behave exactly as they do on a CLI path.
+ *
+ * @param {Source} source
+ * @returns {string}
+ */
+export function sourceName(source) {
+    return typeof source === 'string' ? source : source.name;
+}
+
+/**
+ * The text inside a source, read synchronously.
+ *
+ * Node reads the path off disk. The browser uses FileReaderSync, which is
+ * only defined inside a Web Worker — that's deliberate: a worker has no page
+ * to freeze, so the browser permits the blocking read there and nowhere else.
+ * Keeping both reads synchronous is what lets every caller of this module
+ * stay synchronous too.
+ *
+ * @param {Source} source
+ * @returns {string}
+ */
+export function sourceText(source) {
+    if (typeof source === 'string') return readFileSync(source, 'utf8');
+    if (typeof FileReaderSync === 'undefined') {
+        throw new Error(
+            'Reading a File requires FileReaderSync, which exists only inside a Web Worker. ' +
+                'Run the browser build in a worker, or pass a path string under Node.',
+        );
+    }
+    return new FileReaderSync().readAsText(source);
+}
+
 /**
  * @typedef {Object} RawPoint
  * @property {number} lon
@@ -267,14 +319,13 @@ function normaliseFeatures(geojson, sourceFile, transportMode, speedsKmh = []) {
  * waypoints) and a targeted DOM query for per-trkpt speed extensions that
  * togeojson does not expose.
  *
- * @param {string} filePath - absolute path to the .gpx file
+ * @param {Source} source - path to, or File of, the .gpx file
  * @returns {ParsedFile}
  */
-export function parseGPX(filePath) {
-    const content = readFileSync(filePath, 'utf8');
-    const dom = domParser.parseFromString(content, 'text/xml');
+export function parseGPX(source) {
+    const dom = domParser.parseFromString(sourceText(source), 'text/xml');
     const speedsKmh = buildTrkptSpeedArray(dom);
-    return normaliseFeatures(gpx(dom), filePath, extractGPXActivity(dom), speedsKmh);
+    return normaliseFeatures(gpx(dom), sourceName(source), extractGPXActivity(dom), speedsKmh);
 }
 
 /**
@@ -283,24 +334,23 @@ export function parseGPX(filePath) {
  * KML carries no activity element, so tracks from KML never have a transport
  * mode.
  *
- * @param {string} filePath - absolute path to the .kml file
+ * @param {Source} source - path to, or File of, the .kml file
  * @returns {ParsedFile}
  */
-export function parseKML(filePath) {
-    const content = readFileSync(filePath, 'utf8');
-    const dom = domParser.parseFromString(content, 'text/xml');
-    return normaliseFeatures(kml(dom), filePath, null);
+export function parseKML(source) {
+    const dom = domParser.parseFromString(sourceText(source), 'text/xml');
+    return normaliseFeatures(kml(dom), sourceName(source), null);
 }
 
 /**
  * Parse a .gpx or .kml file, dispatching by extension.
  *
- * @param {string} filePath
+ * @param {Source} source
  * @returns {ParsedFile}
  */
-export function parseFile(filePath) {
-    const ext = extname(filePath).toLowerCase();
-    if (ext === '.gpx') return parseGPX(filePath);
-    if (ext === '.kml') return parseKML(filePath);
+export function parseFile(source) {
+    const ext = extname(sourceName(source)).toLowerCase();
+    if (ext === '.gpx') return parseGPX(source);
+    if (ext === '.kml') return parseKML(source);
     throw new Error(`Unsupported file format: "${ext}". Expected .gpx or .kml`);
 }
