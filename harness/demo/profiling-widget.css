@@ -1,7 +1,13 @@
 /* Styles for the demo-only profiling widget (profiling-widget.js). */
 
 .np-prof__toggle {
-    margin-left: auto;
+    /* No margin-left: auto — #toolbar h1 claims the free space, so every
+       widget mounted after it groups at the right. Two auto margins here
+       would split the gap and strand one toggle mid-toolbar.
+       `order: 1` puts Profiling last regardless of mount order: profiling
+       must mount before NomadPath.create() to catch the load measures, so
+       DOM order alone cannot put the primary Build… button first. */
+    order: 1;
     padding: 4px 12px;
     font: inherit;
     font-size: 0.82rem;

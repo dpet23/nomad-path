@@ -16,6 +16,8 @@
 // `entry.detail.segments` (the proxy for GPU paint cost), shown as a column.
 // Rows appear in first-seen (chronological) order; values are the latest.
 
+import { closeOtherPanels, PANEL_CLASS } from './panels.js';
+
 const MEASURE_PREFIX = 'nomadpath.';
 
 /**
@@ -53,7 +55,8 @@ export function mountProfilingWidget(toolbarEl) {
     let visibleSegments;
 
     const panel = document.createElement('div');
-    panel.className = 'np-prof';
+    panel.className = `np-prof ${PANEL_CLASS}`;
+    panel.id = 'np-prof-panel';
     panel.hidden = true;
     panel.innerHTML =
         '<h2 class="np-prof__title">Profiling</h2>' +
@@ -67,9 +70,14 @@ export function mountProfilingWidget(toolbarEl) {
     toggle.className = 'np-prof__toggle';
     toggle.textContent = 'Profiling';
     toggle.setAttribute('aria-expanded', 'false');
+    toggle.setAttribute('aria-controls', panel.id);
     toggle.addEventListener('click', () => {
-        panel.hidden = !panel.hidden;
-        toggle.setAttribute('aria-expanded', String(!panel.hidden));
+        const opening = panel.hidden;
+        // Both demo panels share the top-centre anchor, so opening one closes
+        // the other (see panels.js).
+        if (opening) closeOtherPanels(panel);
+        panel.hidden = !opening;
+        toggle.setAttribute('aria-expanded', String(opening));
     });
 
     toolbarEl.appendChild(toggle);

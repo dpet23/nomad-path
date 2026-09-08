@@ -12,7 +12,11 @@
             display: flex; align-items: center; gap: 12px;
             padding: 8px 14px; background: #1a1a2e; color: #eee; flex-shrink: 0;
         }
-        #toolbar h1 { font-size: 1rem; font-weight: 600; }
+        /* margin-right: auto claims the free space, so every widget mounted
+           after the title lands in a group at the right in mount order. Each
+           widget then needs no margin of its own — two competing
+           `margin-left: auto` would split the gap and strand one mid-bar. */
+        #toolbar h1 { font-size: 1rem; font-weight: 600; margin-right: auto; }
 
         #stage { flex: 1; position: relative; }
         #map { position: absolute; inset: 0; }
