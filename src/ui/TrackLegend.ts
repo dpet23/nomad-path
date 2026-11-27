@@ -39,7 +39,16 @@ export interface DayGroup {
     tracks: TrackFeature[];
 }
 
-/** Group tracks by day, sorted chronologically. */
+/**
+ * Group tracks by day, preserving the order they arrive in.
+ *
+ * Deliberately does NOT sort: preprocessing owns ordering and emits features
+ * in a total order (day, then first timestamp, then source path — see
+ * `compareTracks` in preprocessing/lib/output.js), so a second sort here would
+ * be a competing opinion that could make the legend contradict the map's draw
+ * order. Day groups therefore appear in first-seen order, which is
+ * chronological because the input is.
+ */
 export function groupTracksByDay(tracks: TrackFeature[]): DayGroup[] {
     const byDay = new Map<string, TrackFeature[]>();
     for (const t of tracks) {

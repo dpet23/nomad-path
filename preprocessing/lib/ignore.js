@@ -28,8 +28,10 @@ import { CONFIG_FILE } from './config.js';
 /**
  * @param {unknown} rawIgnore   value of the `ignore:` key from a parsed
  *                              nomadpath.yaml, or undefined/null if absent
- * @param {string} inputDir     absolute path the predicate will test paths against
- * @returns {(absPath: string) => boolean}
+ * @param {string|null} inputDir absolute path the predicate will test paths
+ *                              against, or null when the caller already passes
+ *                              paths relative to the input root
+ * @returns {(path: string) => boolean}
  * @throws {Error} if rawIgnore is present but not an array of non-empty strings.
  */
 export function buildIgnoreMatcher(rawIgnore, inputDir) {
@@ -49,9 +51,14 @@ export function buildIgnoreMatcher(rawIgnore, inputDir) {
 
     const matcher = picomatch(expanded, { dot: true, nocase: false });
 
-    return (absPath) => {
+    return (path) => {
         // Normalise to forward slashes; picomatch is POSIX-only.
-        const rel = relative(inputDir, absPath).split(sep).join('/');
+        // inputDir === null means the caller already has paths relative to the
+        // root (the browser, where a File only ever knows its relative path).
+        // Not `relative('', path)`: that routes through path.resolve, which
+        // reads process.cwd() — undefined in a Web Worker.
+        const rel =
+            inputDir === null ? path : relative(inputDir, path).split(sep).join('/');
         // The input root itself (rel === '') is never ignored — caller
         // walks INTO inputDir so paths under it are what get tested.
         if (rel === '' || rel === '.') return false;

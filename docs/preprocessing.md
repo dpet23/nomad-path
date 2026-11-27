@@ -29,6 +29,20 @@ are skipped with a warning. Files and folders listed under `ignore:` in `nomadpa
 walked at all, so a `.git/` repo inside the input folder won't trip up the recursive scan or
 flood watch mode with rebuild events.
 
+### In the browser
+
+The same pipeline also runs in the browser, for when there's no terminal to hand — building on
+a phone, say. Serve the demo (`npm run demo`, or any static server pointed at `dist/` after `npm run build`),
+press **Open folder…**, and pick a trips folder: it builds, renders, and offers the resulting
+`trip-data.geojson` as a download.
+
+It is the same code, not a reimplementation — the pipeline runs in a Web Worker, reads
+`nomadpath.yaml` from the picked folder, and passes the same contract validator, so a folder
+builds identically either way. Folder picking uses `webkitdirectory`, the only folder-picking
+API available on mobile browsers.
+
+The build is packaged by `npm run build:preprocessing` (included in `build:demo`).
+
 
 ---
 

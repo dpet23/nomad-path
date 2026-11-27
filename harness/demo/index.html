@@ -12,17 +12,30 @@
             display: flex; align-items: center; gap: 12px;
             padding: 8px 14px; background: #1a1a2e; color: #eee; flex-shrink: 0;
         }
-        #toolbar h1 { font-size: 1rem; font-weight: 600; }
+        /* margin-right: auto claims the free space, so every widget mounted
+           after the title lands in a group at the right in mount order. Each
+           widget then needs no margin of its own — two competing
+           `margin-left: auto` would split the gap and strand one mid-bar. */
+        #toolbar h1 { font-size: 1rem; font-weight: 600; margin-right: auto; }
 
         #stage { flex: 1; position: relative; }
         #map { position: absolute; inset: 0; }
 
+        /* width: max-content stops the left: 50% offset from squeezing the
+           box to half the stage (a few words per line on a phone). z-index
+           above the map controls: with no data, nothing under it matters. */
         #status {
             position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+            width: max-content; max-width: min(26rem, calc(100% - 32px));
+            z-index: 40; text-align: center;
             color: #fff; padding: 6px 14px;
             border-radius: 20px; font-size: 0.82rem; pointer-events: none;
             display: none;
         }
+        /* Demo panels open in the same top-centre spot. Step aside while
+           any is open and come back when it closes, so neither covers the
+           other and a load error is never lost. */
+        #stage:has(.np-demo-panel:not([hidden])) #status { visibility: hidden; }
         #status.status--info  { background: #1a1a2e; }
         #status.status--error { background: rgba(176,32,42,0.92); }
     </style>
@@ -39,22 +52,22 @@
 
 <!-- MapLibre CSS (needed for map controls) -->
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css" />
-<link rel="stylesheet" href="../dist/nomad-path.css" />
+<link rel="stylesheet" href="./nomad-path.css" />
 <link rel="stylesheet" href="./profiling-widget.css" />
+<link rel="stylesheet" href="./build-widget.css" />
 
 <script type="module">
 // ---------------------------------------------------------------------------
 // CONFIG — edit DATA_URLS to point to your trip-data.geojson file(s)
 // ---------------------------------------------------------------------------
-const DATA_URLS = [
-    './trip-data.geojson',
-];
+const DATA_URLS = [];
 
 // ---------------------------------------------------------------------------
 // Bootstrap
 // ---------------------------------------------------------------------------
-import { NomadPath, BASEMAPS } from '../dist/nomad-path.profiling.js';
+import { NomadPath, BASEMAPS } from './nomad-path.profiling.js';
 import { mountProfilingWidget } from './profiling-widget.js';
+import { mountBuildWidget } from './build-widget.js';
 
 const status = document.getElementById('status');
 const show = (msg, kind = 'info') => {
@@ -64,26 +77,17 @@ const show = (msg, kind = 'info') => {
 };
 const hide = () => { status.style.display = 'none'; };
 
+const toolbar = document.getElementById('toolbar');
+
 // Mount BEFORE create() so the observer captures the initial load/ingest marks.
-mountProfilingWidget(document.getElementById('toolbar'));
+mountProfilingWidget(toolbar);
 
 let nomadMap;
-try {
-    show('Loading trip data…');
-    nomadMap = await NomadPath.create({
-        container: 'map',
-        dataUrls: DATA_URLS,
-        defaultBasemap: 'osm',
-        initialBounds: 'auto',
-    });
-    hide();
 
-    // Expose on window for browser console debugging
-    window.nomadMap = nomadMap;
-
-    // If any loaded trip has a name, surface it in the page title and toolbar.
+/** Surface trip names in the page title and toolbar, and log a summary. */
+function describeTrips(map) {
     const names = [];
-    for (const trip of nomadMap.trips) {
+    for (const trip of map.trips) {
         const name = trip.metadata?.tripName;
         if (name && !names.includes(name)) names.push(name);
     }
@@ -93,14 +97,59 @@ try {
         document.querySelector('#toolbar h1').textContent = combined;
     }
 
-    // Log trip summary to console
-    for (const trip of nomadMap.trips) {
+    for (const trip of map.trips) {
         const tracks = trip.features.filter(f => f.properties.type === 'track');
         const pois   = trip.features.filter(f => f.properties.type === 'poi');
         console.info(`[${trip.metadata.tripName}] ${tracks.length} tracks, ${pois.length} POIs`);
         console.info('  Attribute ranges:', trip.metadata.attributeRanges);
     }
+}
+
+/**
+ * Create the map from a list of data URLs, replacing any existing instance.
+ *
+ * The library loads trip data by URL, so a browser-built FeatureCollection is
+ * handed over as a blob: URL rather than by adding a "data" entry point to the
+ * public API. Nothing about the library changes for this demo.
+ */
+async function createMap(dataUrls) {
+    if (nomadMap) {
+        // No public teardown, so reset the container the same way a fresh page
+        // load would, and let the old instance fall out of scope.
+        document.getElementById('map').replaceChildren();
+        nomadMap = undefined;
+    }
+    nomadMap = await NomadPath.create({
+        container: 'map',
+        dataUrls,
+        defaultBasemap: 'osm',
+        initialBounds: 'auto',
+    });
+    window.nomadMap = nomadMap;
+    describeTrips(nomadMap);
+    return nomadMap;
+}
+
+let builtUrl;
+mountBuildWidget(toolbar, {
+    onBuilt: async (geojson) => {
+        if (builtUrl) URL.revokeObjectURL(builtUrl);
+        builtUrl = URL.createObjectURL(
+            new Blob([JSON.stringify(geojson)], { type: 'application/geo+json' }),
+        );
+        await createMap([builtUrl]);
+        // The build panel reports from here on; clear the load-time toast.
+        hide();
+    },
+});
+
+try {
+    show('Loading trip data…');
+    await createMap(DATA_URLS);
+    if (DATA_URLS.length) hide();
+    else show('No trip data yet — use "Build…" to select your files.');
 } catch (err) {
+    // Only reachable when DATA_URLS lists a file, so a failure is a real one.
     show(`Error: ${err.message}`, 'error');
     console.error(err);
 }
