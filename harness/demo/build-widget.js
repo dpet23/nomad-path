@@ -70,6 +70,8 @@ export function mountBuildWidget(toolbarEl, { onBuilt }) {
         '<button type="button" class="np-build__btn np-build__pick-files">Open files…</button>' +
         '<button type="button" class="np-build__btn np-build__cancel" hidden>Cancel</button>' +
         '</div>' +
+        '<p class="np-build__note">GPX or KML files, or a folder of them. ' +
+        'Files stay on your device — nothing is uploaded.</p>' +
         '<ul class="np-build__log" hidden></ul>' +
         '<div class="np-build__actions" hidden>' +
         '<a class="np-build__btn np-build__download" download="trip-data.geojson">Download</a>' +
