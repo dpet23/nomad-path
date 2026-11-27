@@ -18,7 +18,7 @@
 //
 // Styling lives in the sibling `build-widget.css` (linked by index.html).
 
-import { closeOtherPanels, registerPanel } from './panels.js';
+import { registerPanel, setPanelOpen } from './panels.js';
 
 const WORKER_URL = '../dist/preprocessing-worker.js';
 
@@ -91,14 +91,7 @@ export function mountBuildWidget(toolbarEl, { onBuilt }) {
     toggle.setAttribute('aria-expanded', 'false');
     toggle.setAttribute('aria-controls', panel.id);
     registerPanel(panel, toggle);
-    toggle.addEventListener('click', () => {
-        const opening = panel.hidden;
-        // Both demo panels share the top-centre anchor, so opening one closes
-        // the other (see panels.js).
-        if (opening) closeOtherPanels(panel);
-        panel.hidden = !opening;
-        toggle.setAttribute('aria-expanded', String(opening));
-    });
+    toggle.addEventListener('click', () => setPanelOpen(panel, toggle, panel.hidden));
 
     toolbarEl.append(folderInput, fileInput, toggle);
     // Mount the panel in the positioned #stage (the map area below the

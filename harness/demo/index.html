@@ -32,6 +32,10 @@
             border-radius: 20px; font-size: 0.82rem; pointer-events: none;
             display: none;
         }
+        /* Demo panels open in the same top-centre spot. Step aside while
+           any is open and come back when it closes, so neither covers the
+           other and a load error is never lost. */
+        #stage:has(.np-demo-panel:not([hidden])) #status { visibility: hidden; }
         #status.status--info  { background: #1a1a2e; }
         #status.status--error { background: rgba(176,32,42,0.92); }
     </style>

@@ -16,7 +16,7 @@
 // `entry.detail.segments` (the proxy for GPU paint cost), shown as a column.
 // Rows appear in first-seen (chronological) order; values are the latest.
 
-import { closeOtherPanels, registerPanel } from './panels.js';
+import { registerPanel, setPanelOpen } from './panels.js';
 
 const MEASURE_PREFIX = 'nomadpath.';
 
@@ -72,14 +72,7 @@ export function mountProfilingWidget(toolbarEl) {
     toggle.setAttribute('aria-expanded', 'false');
     toggle.setAttribute('aria-controls', panel.id);
     registerPanel(panel, toggle);
-    toggle.addEventListener('click', () => {
-        const opening = panel.hidden;
-        // Both demo panels share the top-centre anchor, so opening one closes
-        // the other (see panels.js).
-        if (opening) closeOtherPanels(panel);
-        panel.hidden = !opening;
-        toggle.setAttribute('aria-expanded', String(opening));
-    });
+    toggle.addEventListener('click', () => setPanelOpen(panel, toggle, panel.hidden));
 
     toolbarEl.appendChild(toggle);
     // Mount the panel in the positioned #stage (the map area below the

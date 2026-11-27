@@ -23,6 +23,24 @@ const registered = new Set();
  */
 export function registerPanel(panel, toggle) {
     registered.add({ panel, toggle });
+    // Lets the page react to "a demo panel is open" without knowing which
+    // widgets exist (index.html hides its status toast while one is).
+    panel.classList.add('np-demo-panel');
+}
+
+/**
+ * Open or close a registered panel. The one code path for both demo panels,
+ * so they cannot drift apart in how they open, close, or exclude each other.
+ *
+ * @param {HTMLElement} panel
+ * @param {HTMLElement} toggle
+ * @param {boolean} open
+ * @returns {void}
+ */
+export function setPanelOpen(panel, toggle, open) {
+    if (open) closeOtherPanels(panel);
+    panel.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
 }
 
 /**
