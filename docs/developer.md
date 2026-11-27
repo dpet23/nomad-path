@@ -35,8 +35,9 @@ Scripts prefixed with `_` are internal composition helpers — they exist only t
 | `build:lib` | Rollup bundle → `dist/nomad-path.js` + CSS |
 | `build:data` | Run preprocessing CLI: `npm run build:data -- -i <dir> [-o <file>] [-n <name>]` |
 | `build:preprocessing` | Bundle the preprocessing pipeline as a Web Worker → `dist/preprocessing-worker.js` (lets the demo build trip data in-browser) |
-| `build:demo` | `build:lib` + `build:preprocessing` + copy to `harness/demo/dist/` (prepares demo without serving) |
-| `demo` | `build:demo` + `npx serve ./harness/demo` (trip data optional — the demo can build its own from a picked folder) |
+| `build:demo` | `build:lib` + `build:preprocessing` + copy the demo page (`harness/demo/`) into `dist/` beside the bundles, giving a static site (prepares demo without serving) |
+| `build` | Alias for `build:demo` (the Cloudflare Pages build: output directory `dist`) |
+| `demo` | `build:demo` + `npx serve ./dist` (trip data optional — the demo can build its own from a picked folder) |
 | `watch` | `build:demo` + file watcher for incremental GPS builds |
 | `git:enable` | Configure a git repo so pushes trigger a rebuild (see `docs/preprocessing.md` → Git-triggered rebuilds) |
 | `lint` | ESLint |
@@ -53,7 +54,7 @@ Scripts prefixed with `_` are internal composition helpers — they exist only t
 | `test:library:debug` | Library tests in Playwright UI mode |
 | `test:e2e:debug` | E2E tests in Playwright UI mode |
 | `test:library:install` | Install Playwright browsers (one-time) |
-| `clean` | Remove all generated dirs: `dist/`, `demo/dist/`, `test/integration/dist/`, `coverage/`, `playwright-report/`, `test-results/` |
+| `clean` | Remove all generated dirs: `dist/`, `harness/perf/dist/`, `test/integration/dist/`, `coverage/`, `playwright-report/`, `test-results/` |
 
 Run a subset of tests by name:
 

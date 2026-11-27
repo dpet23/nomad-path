@@ -1,7 +1,7 @@
 // Demo-only build widget: pick a local folder (or files) and run the
 // preprocessing pipeline in the browser, with no terminal.
 //
-// The pipeline itself runs in a Web Worker (dist/preprocessing-worker.js),
+// The pipeline itself runs in a Web Worker (preprocessing-worker.js),
 // not here. That is not for background-threading its own sake: the pipeline
 // reads files synchronously, and browsers only permit synchronous file reads
 // (FileReaderSync) inside a worker, where there is no UI to freeze. Running
@@ -20,7 +20,7 @@
 
 import { registerPanel, setPanelOpen } from './panels.js';
 
-const WORKER_URL = '../dist/preprocessing-worker.js';
+const WORKER_URL = './preprocessing-worker.js';
 
 /**
  * Mount the build widget: a "Build…" toggle in the toolbar, and a panel

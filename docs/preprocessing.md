@@ -32,7 +32,7 @@ flood watch mode with rebuild events.
 ### In the browser
 
 The same pipeline also runs in the browser, for when there's no terminal to hand — building on
-a phone, say. Serve the demo (`npm run demo`, or any static server pointed at `harness/demo/`),
+a phone, say. Serve the demo (`npm run demo`, or any static server pointed at `dist/` after `npm run build`),
 press **Open folder…**, and pick a trips folder: it builds, renders, and offers the resulting
 `trip-data.geojson` as a download.
 

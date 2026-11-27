@@ -134,9 +134,9 @@ Fixtures must use NON-OVERLAPPING attribute ranges per track so any hidden-track
 
 ## npm Scripts
 See [docs/developer.md](docs/developer.md) for full descriptions.
-Scripts: `build:lib` / `build:data` / `build:preprocessing` / `build:demo` / `demo` / `watch` / `git:enable` / `typecheck` / `lint` / `lint:fix` / `format` / `test:unit` / `test:coverage` / `test:unit:watch` / `test:library` / `test:e2e` / `test:perf` / `test:all` / `test:all:browsers` / `test:library:debug` / `test:e2e:debug` / `test:library:install` / `clean`
+Scripts: `build` (alias for `build:demo`; Cloudflare Pages builds this, output `dist/`) / `build:lib` / `build:data` / `build:preprocessing` / `build:demo` / `demo` / `watch` / `git:enable` / `typecheck` / `lint` / `lint:fix` / `format` / `test:unit` / `test:coverage` / `test:unit:watch` / `test:library` / `test:e2e` / `test:perf` / `test:all` / `test:all:browsers` / `test:library:debug` / `test:e2e:debug` / `test:library:install` / `clean`
 `test:perf` (profiling epic): builds the profiling bundle + perf fixture, runs `harness/perf/perf.spec.ts` (UI-driven; asserts the profiling measures fire + prints durations). NOT part of `test:all`. Prod-cleanliness gate: `npm run build:lib && bash scripts/check-prod-clean.sh`.
-Private (composition only): `_copy:demo` / `_copy:library` / `_build:library`
+Private (composition only): `_copy:demo` (demo page source → `dist/`) / `_copy:library` / `_build:library`
 Pre-commit hook: lint-staged → typecheck → test:coverage (fails if thresholds drop).
 Dev process: `test:unit` or `test:library` during development. `test:all` before merge/end of epic. `test:all:browsers` before major milestones.
 
