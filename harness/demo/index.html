@@ -51,9 +51,7 @@
 // ---------------------------------------------------------------------------
 // CONFIG — edit DATA_URLS to point to your trip-data.geojson file(s)
 // ---------------------------------------------------------------------------
-const DATA_URLS = [
-    './trip-data.geojson',
-];
+const DATA_URLS = [];
 
 // ---------------------------------------------------------------------------
 // Bootstrap
@@ -139,17 +137,12 @@ mountBuildWidget(toolbar, {
 try {
     show('Loading trip data…');
     await createMap(DATA_URLS);
-    hide();
+    if (DATA_URLS.length) hide();
+    else show('No trip data yet — use "Build…" to select your files.');
 } catch (err) {
-    // A missing trip-data.geojson is the normal state when building from the
-    // browser, so invite a pick rather than reporting a failure.
-    const res = await fetch(DATA_URLS[0]).catch(() => null);
-    if (!res || !res.ok) {
-        show('No trip data yet — use “Open folder…” to build some.');
-    } else {
-        show(`Error: ${err.message}`, 'error');
-        console.error(err);
-    }
+    // Only reachable when DATA_URLS lists a file, so a failure is a real one.
+    show(`Error: ${err.message}`, 'error');
+    console.error(err);
 }
 
 </script>

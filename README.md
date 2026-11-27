@@ -25,6 +25,9 @@ command, and the map rebuilds automatically whenever you add more files.
 npm run watch -- -i ./my-trip/tracks
 ```
 
+The demo page loads no data by default, so first point it at the file watch writes — in
+`harness/demo/index.html`, set `const DATA_URLS = ['./trip-data.geojson'];`.
+
 Open the URL printed in the terminal. Every time you copy a new `.gpx` or `.kml` file into the
 folder, the map updates automatically — just refresh the page.
 
