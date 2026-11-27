@@ -21,8 +21,13 @@
         #stage { flex: 1; position: relative; }
         #map { position: absolute; inset: 0; }
 
+        /* width: max-content stops the left: 50% offset from squeezing the
+           box to half the stage (a few words per line on a phone). z-index
+           above the map controls: with no data, nothing under it matters. */
         #status {
             position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+            width: max-content; max-width: min(26rem, calc(100% - 32px));
+            z-index: 40; text-align: center;
             color: #fff; padding: 6px 14px;
             border-radius: 20px; font-size: 0.82rem; pointer-events: none;
             display: none;
