@@ -167,6 +167,9 @@ export function mountBuildWidget(toolbarEl, { onBuilt }) {
                 append('Rendering…');
                 await onBuilt(msg.geojson, tripName);
                 append('Done — the map is showing this build.', 'ok');
+                // Get out of the way of the map it just drew. The log and the
+                // download are still there on reopening.
+                setPanelOpen(panel, toggle, false);
             } catch (err) {
                 append(`Render failed: ${err.message}`, 'error');
             }
